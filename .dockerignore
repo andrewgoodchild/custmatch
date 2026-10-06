@@ -1,0 +1,9 @@
+# keep customer records and local state out of images: the scheduler inbox, data, environments
+server/inbox
+data
+.env
+.venv
+.venv-*
+**/__pycache__
+results/llm
+external

@@ -1,0 +1,146 @@
+{
+ "what": "server/replay_test.py on the demo: a batch run over half the records, the other half through the real-time matcher one at a time, then a batch run over everything; pairwise F1",
+ "runs": [
+  {
+   "merge": "always",
+   "seed": 0,
+   "records": 1766,
+   "in_first_batch": 866,
+   "arrived_one_at_a_time": 900,
+   "agreement_f1": 83.25,
+   "realtime_f1_vs_truth": 78.57,
+   "batch_f1_vs_truth": 84.66,
+   "customers_realtime": 1038,
+   "customers_batch": 1095,
+   "customers_true": 934,
+   "seconds": 18.5
+  },
+  {
+   "merge": "always",
+   "seed": 1,
+   "records": 1766,
+   "in_first_batch": 891,
+   "arrived_one_at_a_time": 875,
+   "agreement_f1": 87.52,
+   "realtime_f1_vs_truth": 83.13,
+   "batch_f1_vs_truth": 82.25,
+   "customers_realtime": 1092,
+   "customers_batch": 1092,
+   "customers_true": 934,
+   "seconds": 17.5
+  },
+  {
+   "merge": "always",
+   "seed": 2,
+   "records": 1766,
+   "in_first_batch": 879,
+   "arrived_one_at_a_time": 887,
+   "agreement_f1": 89.35,
+   "realtime_f1_vs_truth": 81.35,
+   "batch_f1_vs_truth": 82.54,
+   "customers_realtime": 1061,
+   "customers_batch": 1101,
+   "customers_true": 934,
+   "seconds": 17.7
+  },
+  {
+   "merge": "strong",
+   "seed": 0,
+   "records": 1766,
+   "in_first_batch": 866,
+   "arrived_one_at_a_time": 900,
+   "agreement_f1": 89.39,
+   "realtime_f1_vs_truth": 83.81,
+   "batch_f1_vs_truth": 84.66,
+   "customers_realtime": 1077,
+   "customers_batch": 1095,
+   "customers_true": 934,
+   "seconds": 17.7
+  },
+  {
+   "merge": "strong",
+   "seed": 1,
+   "records": 1766,
+   "in_first_batch": 891,
+   "arrived_one_at_a_time": 875,
+   "agreement_f1": 87.03,
+   "realtime_f1_vs_truth": 83.31,
+   "batch_f1_vs_truth": 82.25,
+   "customers_realtime": 1110,
+   "customers_batch": 1092,
+   "customers_true": 934,
+   "seconds": 17.7
+  },
+  {
+   "merge": "strong",
+   "seed": 2,
+   "records": 1766,
+   "in_first_batch": 879,
+   "arrived_one_at_a_time": 887,
+   "agreement_f1": 89.2,
+   "realtime_f1_vs_truth": 82.21,
+   "batch_f1_vs_truth": 82.54,
+   "customers_realtime": 1093,
+   "customers_batch": 1101,
+   "customers_true": 934,
+   "seconds": 17.7
+  },
+  {
+   "merge": "never",
+   "seed": 0,
+   "records": 1766,
+   "in_first_batch": 866,
+   "arrived_one_at_a_time": 900,
+   "agreement_f1": 88.57,
+   "realtime_f1_vs_truth": 83.02,
+   "batch_f1_vs_truth": 84.66,
+   "customers_realtime": 1084,
+   "customers_batch": 1095,
+   "customers_true": 934,
+   "seconds": 18.0
+  },
+  {
+   "merge": "never",
+   "seed": 1,
+   "records": 1766,
+   "in_first_batch": 891,
+   "arrived_one_at_a_time": 875,
+   "agreement_f1": 86.44,
+   "realtime_f1_vs_truth": 82.44,
+   "batch_f1_vs_truth": 82.25,
+   "customers_realtime": 1117,
+   "customers_batch": 1092,
+   "customers_true": 934,
+   "seconds": 17.7
+  },
+  {
+   "merge": "never",
+   "seed": 2,
+   "records": 1766,
+   "in_first_batch": 879,
+   "arrived_one_at_a_time": 887,
+   "agreement_f1": 88.85,
+   "realtime_f1_vs_truth": 81.86,
+   "batch_f1_vs_truth": 82.54,
+   "customers_realtime": 1096,
+   "customers_batch": 1101,
+   "customers_true": 934,
+   "seconds": 17.7
+  }
+ ],
+ "mean_always": {
+  "agreement_f1": 86.71,
+  "realtime_f1_vs_truth": 81.02,
+  "batch_f1_vs_truth": 83.15
+ },
+ "mean_strong": {
+  "agreement_f1": 88.54,
+  "realtime_f1_vs_truth": 83.11,
+  "batch_f1_vs_truth": 83.15
+ },
+ "mean_never": {
+  "agreement_f1": 87.95,
+  "realtime_f1_vs_truth": 82.44,
+  "batch_f1_vs_truth": 83.15
+ }
+}

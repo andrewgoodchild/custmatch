@@ -1,0 +1,155 @@
+# custmatch
+
+Find the records that are the same customer - across your CRM, billing and web sign-ups -
+group them into households, and write one golden record per customer.
+
+**Built for messy customer data.** General-purpose matchers compare fields one at a time and
+take an agreeing email or phone at face value. Customer data breaks that: the same email is a
+family's, a phone was typed in by a call centre, "noemail@noemail.com" is on a hundred records.
+custmatch is built around those problems:
+
+- **Junk and shared contacts are recognised, not trusted.** Placeholder values (test@test.com,
+  0400 000 000, noemail@noemail.com) are ignored, and an email or phone shared by a household is
+  weighed as household evidence, not proof of one person.
+- **Households, not just people.** Spouses, parents and children, flatmates sharing an address
+  and a phone are kept as separate customers in one household.
+- **Names and formats as customers write them.** Nicknames, typos, swapped names, accents, other
+  scripts; phones, dates, emails and postcodes cleaned by country profile (US, AU, NZ, GB, CA).
+- **No chaining.** The match threshold is chosen on whole customers, not pairs, so one bad link
+  cannot snowball into a giant customer.
+
+It learns from a few hundred labelled pairs (active learning picks the useful ones), explains
+every link it makes, and keeps customer IDs stable as new records arrive. Every choice in it
+was measured; the research is in this repo.
+
+| Compared on the same data | custmatch | Alternative |
+| --- | --- | --- |
+| Synthetic two-source customer file, 20k records, 1,000 labels: clustered F1 | **97.3** | Splink's best: 84.4 |
+| Australian customers + web events, many sign-ups: precision / recall | 93.5 / **86.2** | CDP-style exact matching, tuned for precision: **95.7** / 64.3 |
+| The same, few sign-ups | 91.3 / **82.4** | **92.8** / 56.3 |
+| For contacting people, `"min_precision": 0.97`: records sent to someone else's email, many / few sign-ups | **0.05% / 0.08%** | CDP tuned for precision: 0.58% / 0.94% - while finding about 6 to 10 points more matches |
+| Couples who separate: the leaver's new records merged with the ex | **0.4%** | CDP-style, tuned: 3.8% |
+| North Carolina voters (names and places only), 200,000 people, 3 draws: clustered F1 | **95.6 (94.7-96.2)** | Splink, given the same labels: 93.9 |
+
+The advantage is largest where customer-data problems exist; on clean, name-only data such as
+the voter file the two are close, and Splink there learned from labels custmatch's own model
+chose. The Australian rows are three
+independently generated populations, against a CDP tuned on the truth - generous to it
+(docs/guide.md "Reassessed for marketing"). Three conditions:
+
+- **custmatch needs good labels.** With 300 random labels and no active learning, or with 5% of
+  labels wrong, its precision swung between datasets from the 70s to the high 90s - often worse
+  than the CDP, which needs no labels. `summary.json` warns when labels are weak.
+- **Its default threshold is tuned for overall accuracy,** and makes more wrong merges between
+  strangers than the CDP (similar names, sparse records), though far fewer within households. For
+  contacting people use `"min_precision"` and `"contact_confidence"`: safer than the CDP, at the
+  cost of finding fewer matches.
+- **Its threshold is judged on the randomly drawn labels.** With only a dozen matches among them
+  the estimate is coarse; since 0.1.0 custmatch takes the middle of the thresholds those labels
+  cannot tell apart (this fixed a voter draw that had dropped to 85.4), and `summary.json` warns
+  below 30 random matches.
+
+On that customer file it reaches **97.3 clustered F1 from 1,000 labelled pairs** (Splink's best:
+84.4), **98.6 with active learning**, and households at **90.9 F1**. The synthetic and
+Australian files were generated for this project, so their errors are ones the tool was designed
+around - see the report's caveats. On five benchmarks (four public, plus that synthetic file),
+averaged over three label draws, it beats Splink's unsupervised result on four and is 0.3 behind
+on febrl3 (measured before 0.1.0's threshold rule). A million records take about 1.7 minutes on a laptop (94 s with `"blocking":
+"fixed"`), and ten million 37 to 57 minutes and 34 GB on a 16-core cloud machine - measured
+on copies of a 20,000-record file, so blocks grew less than they would in a real file of that size.
+
+## Quick start
+
+```bash
+pip install -e .                      # Python 3.10+
+# try it on the bundled demo (1,766 synthetic records, 600 pairs already labelled):
+custmatch run examples/demo/config.json --labels examples/demo/labels.csv --out demo_out/
+
+# on your own files: map the columns in a config, label pairs 1 or 0, run
+custmatch sample config.json --n 300 --out to_label.csv
+custmatch sample config.json --active to_label.csv --n 100 --out more.csv   # the most useful pairs next
+custmatch run config.json --labels labels.csv --out results/
+```
+
+All example data is synthetic (`examples/README.md`). `config.json` maps your files' columns onto the pipeline's; `examples/demo/config.json` is a
+small working example (`examples/synthetic` and `examples/au` need the full generated files -
+see docs/reproducing.md). No SSN, or only a first name plus an email or mobile? Add `"country": "AU"`
+(or your country's code) and label with `sample --active`: on a sparse Australian test file -
+generated here, so its errors are ones the fixes were written for - that took clustered F1 from
+54.9 to 81.7 (`examples/au/config.json`, docs/guide.md "Sparse records"). The run writes `clusters.csv` (customer and household per record),
+`golden_records.csv`, `links.csv` (every link with its evidence, weakest first) and a
+`summary.json` with warnings.
+
+
+## Features
+
+**Key:** ✅ done and measured · ◐ opt-in · ❌ not built yet.
+[guide.md](docs/guide.md) and [report.md](docs/report.md) hold the numbers.
+
+### Matching
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Learns from your labelled pairs; the threshold is chosen on whole customers, which stops chaining | ✅ | The project's central finding |
+| Active learning and LLM-assisted labelling | ✅ | Active learning is essential on sparse data; the LLM sends data to a third party, so it needs explicit opt-in |
+| Country profiles: US, AU, NZ, GB, CA, several per file | ✅ | Phones, dates, emails, postcodes, SSN checks, nicknames |
+| Name variation: nicknames, typos, swapped names, accents, Chinese and Arabic script | ✅ | |
+| Junk and placeholder contacts ignored (test@test.com, 0400 000 000) | ✅ | Placeholder names and addresses are opt-in |
+| Sparse records: a first name and an email or mobile | ✅ | 54.9 to 81.7 clustered F1 on the sparse Australian file |
+| Households: couples, families, shared phones and emails | ✅ | 90.9 household F1 on the US synthetic file |
+| Twins kept apart | ◐ | `"twin_guard"` |
+| Safe contact details: a precision target, and contacts taken only through certain links | ◐ | `"min_precision"`, `"contact_confidence"`, `contacts.csv` |
+| One record per person in a duplicate-free source (a voter roll, a loyalty scheme) | ◐ | `"unique_sources"`; +2.4 precision on 200,000 NCVR voters (one draw) |
+| Trusted IDs: same loyalty or customer number, same person | ✅ | `"trusted_ids"` |
+| Record dates: moves, name changes, reissued mobiles | ◐ | `"record_dates"`; +1.0 F1 on a dated test file |
+| Cookie and device-ID stitching, with shared-device and call-centre guards | ✅ | `"identity_events"`; +2.5 F1 on generated events |
+| Address verification against official files (G-NAF, USPS) | ❌ | Needs licensed reference data |
+| Business (B2B) matching | ❌ | People and households only |
+
+### Golden records
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| A golden record per customer, with survivorship rules per field | ✅ | Most recent, most common, preferred sources with a fallback |
+
+### Operating over time
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| New, updated and deleted records without a full rerun | ✅ | `custmatch add`, `--delete` |
+| Stable customer IDs with a history of merges and splits | ✅ | Records stop swapping between people as data arrives |
+| Review queue for uncertain pairs | ✅ | `review.csv` |
+| Steward overrides and unmerge, kept across runs | ✅ | `"overrides"` |
+| Monitoring: match rates and drift across runs | ✅ | `custmatch monitor` |
+| Real-time single-record lookup | ❌ | Batch only |
+
+### Trust and privacy
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Why two records were, or were not, matched | ✅ | `links.csv`, `custmatch explain` |
+| Matching on hashed emails, phones and IDs | ✅ | `"hash_fields"` |
+| Personal data kept out of outputs | ✅ | `"minimal_outputs"` |
+| Erasure requests | ✅ | `custmatch forget` |
+
+## Documentation
+
+| | |
+| --- | --- |
+| [docs/concepts.md](docs/concepts.md) | The ideas behind each step, for newcomers: blocking, Soundex, features, labels and active learning, the random forest, thresholds and chaining, households, survivorship, and a glossary |
+| [docs/guide.md](docs/guide.md) | Using the tool: config, labelling (by hand, active learning or an LLM), outputs, `custmatch add`, every option and what it measured, comparison with Splink, Zingg, dedupe and others |
+| [docs/report.md](docs/report.md) | The research: what works for entity resolution on person and customer records, what reproduced from the literature, then every experiment with method details and caveats |
+| [docs/pain-points.md](docs/pain-points.md) | The usual problems in customer-matching projects, what custmatch does about each, and the evidence |
+| [docs/reproducing.md](docs/reproducing.md) | Rebuilding the datasets, rerunning every experiment, the test suite, and reproduction traps |
+
+## Tests
+
+```bash
+pip install pytest && pytest tests/
+```
+
+The suite includes a check that every number quoted in the docs still matches `results/*.json`.
+
+## License
+
+[Apache 2.0](LICENSE).

@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "custmatch-server"
+version = "0.0.1"
+description = "custmatch as a self-hosted service: scheduled batch runs, lookups and real-time matching (docs/design/service.md)"
+requires-python = ">=3.10"
+dependencies = ["custmatch", "sqlalchemy>=2", "alembic", "fastapi", "uvicorn", "psycopg[binary]"]
+
+[project.scripts]
+custmatch-server = "custmatch_server.__main__:main"
+
+[tool.setuptools]
+packages = ["custmatch_server"]
+
+[tool.setuptools.package-data]
+custmatch_server = ["migrations/*.py", "migrations/*.mako", "migrations/versions/*.py", "static/*.html"]
