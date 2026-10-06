@@ -22,7 +22,10 @@
                                           by source, blocking, junk and shared contact values
   GET  /dashboard                         the steward's page (it calls this API with the steward's key)
   GET  /overrides                         stewards' decisions
-  POST /overrides                         {"a", "b", "decision": "same" | "different", "note"}
+  POST /overrides                         {"a", "b", "decision": "same" | "different", "note", "dry_run"}
+  POST /overrides/{id}/approve | reject   four-eyes; DELETE /overrides/{id} revokes
+  POST /split                             {"record_key", "note", "dry_run"}: a record out of its customer
+  POST /customers/{id}/merge              {"other", "note", "dry_run"}: merge another customer into it
 
 A customer ID in an answer has the real-time matcher's merges since the batch run applied to it.
 
@@ -32,22 +35,32 @@ Every route but /health needs an API key (auth.py): `Authorization: Bearer <key>
 the route needs - read for lookups, match for POST /match, steward for POST /overrides. An
 override's created_by is the key's name. CUSTMATCH_AUTH=off turns this off, for a local trial.
 """
+import base64
+import hashlib
+import io as _io
 import json
+import logging
 import os
+import re
 
-import numpy as np
-import socket
 import threading
 import time
-import uuid
 from datetime import timedelta
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
 
 from fastapi import Depends, FastAPI, Header, HTTPException
-from pydantic import BaseModel
+from fastapi.responses import HTMLResponse, Response
+from fastapi import Query
+from pydantic import BaseModel, Field
 from sqlalchemy import func, insert, select
 
 from . import auth, db
-from .matcher import Matcher
+from . import health as health_checks
+from .db import as_json as _json
+from .matcher import Matcher, StaleMatcher, small_proba
 from .schema import (customer_events, customers, golden_pins, links, loads, overrides, realtime_merges, realtime_records,
                      record_customer, review_claims, runs, source_record_versions, source_records, steward_log)
 
@@ -80,15 +93,16 @@ class PinRequest(BaseModel):
     note: str | None = None
 
 
+KEY_PART = r"^[^\x00-\x1f\x7f]+$"      # no control characters (record ids may hold any other character)
+
+
 class MatchRequest(BaseModel):
-    source: str
-    record_id: str
+    source: str = Field(max_length=64, pattern=KEY_PART)
+    record_id: str = Field(max_length=256, pattern=KEY_PART)
     fields: dict
     write: bool = False
 
 
-def _json(v):
-    return json.loads(v) if isinstance(v, str) else v
 
 
 def create_app(eng, require_keys=None):
@@ -96,7 +110,6 @@ def create_app(eng, require_keys=None):
     if require_keys is None:
         require_keys = os.environ.get("CUSTMATCH_AUTH", "on").lower() != "off"
     if not require_keys:
-        import logging
         logging.getLogger("custmatch").warning("CUSTMATCH_AUTH=off: the API answers anyone who can reach it")
     keys = auth.Keys(eng)
 
@@ -117,9 +130,28 @@ def create_app(eng, require_keys=None):
     read, match_role, steward = Depends(need("read")), Depends(need("match")), Depends(need("steward"))
 
     four_eyes = os.environ.get("CUSTMATCH_FOUR_EYES", "off").lower() == "on"   # decisions need a second steward
+    if four_eyes and not require_keys:
+        raise RuntimeError("CUSTMATCH_FOUR_EYES=on needs authentication: with CUSTMATCH_AUTH=off nobody is "
+                           "identified, so nobody can be told apart from the proposer")
     app = FastAPI(title="custmatch")
+    page = (Path(__file__).parent / "static" / "dashboard.html").read_text()
+    script = re.search(r"<script>(.*?)</script>", page, re.S).group(1)
+    csp = ("default-src 'none'; script-src 'sha256-" + base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+           + "'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; "
+           "form-action 'none'; frame-ancestors 'none'")
+
+    @app.middleware("http")
+    async def headers(request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("Cache-Control", "no-store")         # responses hold personal data
+        if request.url.path == "/dashboard":
+            response.headers["Content-Security-Policy"] = csp
+        return response
     state = {"matcher": None, "run": None, "checked": 0.0}
-    holder = f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}"   # this process's lease name
+    holder = db.holder_name()                    # this process's lease name
     load_lock = threading.Lock()
 
     def current():
@@ -153,8 +185,39 @@ def create_app(eng, require_keys=None):
         with load_lock:
             m = state["matcher"]
             if m is None or m.run_id != run["id"]:
-                state["matcher"] = m = Matcher(eng, run, holder=holder)
+                if m is None:
+                    state["matcher"] = m = Matcher(eng, run, holder=holder)
+                else:                                    # no write on the old one may land between its
+                    with m.lock:                         # last write and the new one's reading of them
+                        state["matcher"] = m = Matcher(eng, run, holder=holder)
         return m
+
+    def need_run():
+        run = current()
+        if run is None:
+            raise HTTPException(404, "no published run")
+        return run
+
+    def actor(who):
+        """The caller's name (its key's), or None when authentication is off."""
+        return who[0] if who else None
+
+    def write(fn):
+        """A write through the matcher: a matcher whose memory another process made stale (it took
+        the lease meanwhile) is rebuilt and the write retried; errors become HTTP statuses."""
+        try:
+            try:
+                return fn(matcher())
+            except StaleMatcher:
+                with load_lock:
+                    state["matcher"] = None
+                return fn(matcher())
+        except KeyError as e:
+            raise HTTPException(404, str(e).strip("'")) from None
+        except PermissionError as e:
+            raise HTTPException(409, str(e)) from None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
 
     @app.get("/health")
     def health():
@@ -162,17 +225,14 @@ def create_app(eng, require_keys=None):
 
     @app.get("/runs/current", dependencies=[read])
     def run_current():
-        run = current()
-        if run is None:
-            raise HTTPException(404, "no published run")
+        run = need_run()
         return {"id": run["id"], "published_at": run["published_at"], "input_load_id": run["input_load_id"],
                 "summary": _json(run["summary"])}
 
     @app.get("/status", dependencies=[read])
     def status():
-        from . import health
-        results = health.checks(eng)
-        return {"status": health.worst(results), "checks": results}
+        results = health_checks.checks(eng)
+        return {"status": health_checks.worst(results), "checks": results}
 
     @app.get("/runs", dependencies=[read])
     def list_runs():
@@ -187,7 +247,7 @@ def create_app(eng, require_keys=None):
             rows = c.execute(select(loads).order_by(loads.c.id)).mappings().all()
         return [dict(r) for r in rows]
 
-    @app.get("/sources/{source}/records/{record_id}", dependencies=[read])
+    @app.get("/sources/{source}/records/{record_id:path}", dependencies=[read])
     def source_record(source: str, record_id: str):
         with eng.connect() as c:
             row = c.execute(select(source_records).where(source_records.c.source == source)
@@ -205,7 +265,7 @@ def create_app(eng, require_keys=None):
                 "versions": [{"load_id": v["load_id"], "origin": v["origin"], "at": v["started_at"],
                               "change": v["change"], "fields": _json(v["fields"])} for v in versions]}
 
-    @app.get("/records/{source}/{record_id}", dependencies=[read])
+    @app.get("/records/{source}/{record_id:path}", dependencies=[read])
     def record(source: str, record_id: str):
         run = current()
         with eng.connect() as c:
@@ -215,11 +275,14 @@ def create_app(eng, require_keys=None):
             rt = c.execute(select(realtime_records).where(realtime_records.c.source == source)
                            .where(realtime_records.c.record_id == record_id)
                            .where(realtime_records.c.reconciled_run.is_(None))).mappings().first()
+            resolve = merged(c)
         live = matcher().lookup(source, record_id) if run is not None else None
         if row is None and rt is None and live is None:
             raise HTTPException(404, "record not found")
         batch = None if row is None else str(row["customer_id"])
-        out = {"source": source, "record_id": record_id, "customer_id": live or batch,
+        fallback = rt["customer_id"] if rt is not None else (row["customer_id"] if row is not None else None)
+        out = {"source": source, "record_id": record_id,
+               "customer_id": live or (None if fallback is None else str(resolve(int(fallback)))),
                "provisional": rt is not None or live != batch, "batch_customer_id": batch}
         if rt is not None:
             out["matched_against_run"] = rt["matched_against_run"]
@@ -248,9 +311,7 @@ def create_app(eng, require_keys=None):
 
     @app.get("/customers/{customer_id}", dependencies=[read])
     def customer(customer_id: int, fields: bool = False):
-        run = current()
-        if run is None:
-            raise HTTPException(404, "no published run")
+        run = need_run()
         now, batch = membership(customer_id)
         with eng.connect() as c:
             cust = c.execute(select(customers).where(customers.c.run_id == run["id"])
@@ -343,20 +404,17 @@ def create_app(eng, require_keys=None):
         return out
 
     @app.get("/review", dependencies=[read])
-    def review(limit: int = 20, offset: int = 0, source: str | None = None, call: str | None = None,
-               min_score: float = 0.0, max_score: float = 1.0, who=read):
+    def review(limit: int = Query(20, ge=0, le=200), offset: int = Query(0, ge=0), source: str | None = None,
+               call: str | None = None, min_score: float = 0.0, max_score: float = 1.0, who=read):
         """The run's review band (pairs near the threshold, most uncertain first), less the pairs
         a steward has decided since, and less the pairs shown to another steward in the last
         CLAIM_MINUTES (claimed: two stewards never work the same pair at once). Filters: a source
         either record comes from; the model's call (linked / apart); a score range."""
-        import pandas as pd
-        from pathlib import Path
-        run = current()
-        if run is None:
-            raise HTTPException(404, "no published run")
+        run = need_run()
         path = Path(run["artifact_uri"]) / "review.csv"
         rv = pd.read_csv(path, dtype=str, keep_default_na=False) if path.exists() else pd.DataFrame(columns=["a", "b"])
         me = who[0] if who else "anonymous"
+        claims = who is None or auth.allows(who[1], "steward")
         t = db.now()
         with eng.begin() as c:
             decided = {(a, b) for a, b in c.execute(select(overrides.c.a, overrides.c.b))}
@@ -377,7 +435,7 @@ def create_app(eng, require_keys=None):
             held = int(len(rv) - sum(free))
             rv = rv[free]
             page = rv.iloc[offset:offset + limit]
-            for a, b in zip(page.a, page.b):                 # claim what this steward is shown
+            for a, b in (zip(page.a, page.b) if claims else ()):     # claim what this steward is shown
                 x, y = sorted((a, b))
                 c.execute(review_claims.delete().where(review_claims.c.a == x).where(review_claims.c.b == y))
                 c.execute(insert(review_claims).values(a=x, b=y, holder=me,
@@ -400,10 +458,9 @@ def create_app(eng, require_keys=None):
                                                       page.get("evidence", pd.Series([""] * len(page))))]}
 
     @app.get("/search", dependencies=[read])
-    def search(q: str, limit: int = 20):
+    def search(q: str = Query(max_length=200), limit: int = Query(20, ge=0, le=200)):
         """Records whose key, record id, email or phone equals q, or whose name contains it (all
         words, any order). The run's records and the real-time ones, from the matcher's memory."""
-        import numpy as np
         q = q.strip()
         if len(q) < 2:
             raise HTTPException(400, "search for at least two characters")
@@ -485,7 +542,6 @@ def create_app(eng, require_keys=None):
         return e
 
     def link_stats(run):
-        import pandas as pd
         with eng.connect() as c:
             lk = pd.read_sql(select(links.c.customer_id, links.c.score, links.c.is_bridge)
                              .where(links.c.run_id == run["id"]), c)
@@ -499,11 +555,10 @@ def create_app(eng, require_keys=None):
         return out
 
     @app.get("/customers", dependencies=[read])
-    def list_customers(order: str = "size", limit: int = 20):
+    def list_customers(order: str = "size", limit: int = Query(20, ge=0, le=200)):
         """Customers of two or more records to inspect: the largest, those with the weakest link,
         the most bridge links (a single link holding parts together), the sparsest links, or at random."""
-        if current() is None:
-            raise HTTPException(404, "no published run")
+        need_run()
         st = cached("link_stats", link_stats)
         if order == "size":
             pick = st.sort_values(["record_count", "links"], ascending=[False, True])
@@ -526,9 +581,7 @@ def create_app(eng, require_keys=None):
 
     @app.get("/customers/{customer_id}/graph", dependencies=[read])
     def graph(customer_id: int):
-        run = current()
-        if run is None:
-            raise HTTPException(404, "no published run")
+        run = need_run()
         m = matcher()
         now, batch = membership(customer_id)
         if not now:
@@ -551,13 +604,10 @@ def create_app(eng, require_keys=None):
                           for e in edges]}
 
     @app.get("/links", dependencies=[read])
-    def browse_links(min: float = 0.0, max: float = 1.0, limit: int = 20):
+    def browse_links(min: float = 0.0, max: float = 1.0, limit: int = Query(20, ge=0, le=200)):
         """A random sample of the run's accepted links scoring between min and max - to look at
         what the model accepts at each level of confidence."""
-        from sqlalchemy import func
-        run = current()
-        if run is None:
-            raise HTTPException(404, "no published run")
+        run = need_run()
         m = matcher()
         q = select(links).where(links.c.run_id == run["id"]).where(links.c.score >= min).where(links.c.score <= max)
         with eng.connect() as c:
@@ -573,7 +623,6 @@ def create_app(eng, require_keys=None):
         """Splink's unlinkables chart: each record scored against an exact copy of itself. A record
         whose copy scores at or below the threshold has too little information ever to be linked
         (a first name alone, say). Returns the share at each threshold, from a random sample."""
-        import pandas as pd
         n = len(m.rec)
         if not n:
             return None
@@ -585,16 +634,13 @@ def create_app(eng, require_keys=None):
             X = m._features(mini, np.column_stack([np.arange(k), np.arange(k) + k]))
         except NotImplementedError:
             return None
-        from .matcher import small_proba
-        p = small_proba(m.model["forest"], X) if k <= 5000 else m.model["forest"].predict_proba(X)[:, 1]
+        p = small_proba(m.model["forest"], X)
         grid = [round(t, 2) for t in np.arange(0.05, 1.0, 0.05)]
         return {"sample": int(k), "threshold": m.model["threshold"],
                 "share_at_threshold": round(100 * float((p <= m.model["threshold"]).mean()), 2),
                 "curve": {f"{t:g}": round(100 * float((p <= t).mean()), 2) for t in grid}}
 
     def quality_of(run):
-        import pandas as pd
-        from pathlib import Path
         art = Path(run["artifact_uri"])
         read_json = lambda f: json.loads((art / f).read_text()) if (art / f).exists() else {}  # noqa: E731
         summary, monitor, blocking = read_json("summary.json"), read_json("monitor.json"), read_json("blocking_report.json")
@@ -644,20 +690,18 @@ def create_app(eng, require_keys=None):
 
     @app.get("/quality", dependencies=[read])
     def quality():
-        if current() is None:
-            raise HTTPException(404, "no published run")
+        need_run()
         return cached("quality", quality_of)
 
     @app.get("/dashboard", include_in_schema=False)
     def dashboard():
-        from pathlib import Path
-        from fastapi.responses import HTMLResponse
-        return HTMLResponse((Path(__file__).parent / "static" / "dashboard.html").read_text())
+        return HTMLResponse(page)
 
     @app.get("/overrides", dependencies=[read])
     def list_overrides(status: str | None = None, decision: str | None = None, by: str | None = None,
-                       q: str | None = None, format: str = "json"):  # noqa: A002
-        sel = select(overrides).order_by(overrides.c.id.desc())
+                       q: str | None = None, format: str = "json",  # noqa: A002
+                       limit: int = Query(1000, ge=1, le=100_000), offset: int = Query(0, ge=0)):
+        sel = select(overrides).order_by(overrides.c.id.desc()).limit(limit).offset(offset)
         if status:
             sel = sel.where(overrides.c.status == status)
         if decision:
@@ -669,55 +713,46 @@ def create_app(eng, require_keys=None):
         with eng.connect() as c:
             rows = [dict(r) for r in c.execute(sel).mappings()]
         if format == "csv":
-            import io as _io
-            import pandas as pd
-            from fastapi.responses import Response
             buf = _io.StringIO()
-            pd.DataFrame(rows, columns=[col.name for col in overrides.columns]).to_csv(buf, index=False)
+            safe = lambda v: "'" + v if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r") else v  # noqa: E731
+            pd.DataFrame([{k: safe(v) for k, v in r.items()} for r in rows],
+                         columns=[col.name for col in overrides.columns]).to_csv(buf, index=False)
             return Response(buf.getvalue(), media_type="text/csv",
                             headers={"Content-Disposition": "attachment; filename=decisions.csv"})
         return rows
 
     @app.post("/overrides")
     def add_override(req: OverrideRequest, who=steward):
-        try:
-            return matcher().decide_override(req.a, req.b, req.decision, who[0] if who else req.created_by, req.note,
-                                             dry_run=req.dry_run, propose=four_eyes)
-        except PermissionError as e:
-            raise HTTPException(409, str(e)) from None
-        except ValueError as e:
-            raise HTTPException(400, str(e)) from None
-
-    def _act(fn):
-        try:
-            return fn()
-        except KeyError as e:
-            raise HTTPException(404, str(e).strip("'")) from None
-        except PermissionError as e:
-            raise HTTPException(409, str(e)) from None
-        except ValueError as e:
-            raise HTTPException(400, str(e)) from None
+        return write(lambda m: m.decide_override(req.a, req.b, req.decision, actor(who), req.note,
+                                                 dry_run=req.dry_run, propose=four_eyes))
 
     @app.post("/overrides/{override_id}/approve")
     def approve(override_id: int, req: ActionRequest, who=steward):
-        return _act(lambda: matcher().approve(override_id, who[0] if who else None, req.note))
+        return write(lambda m: m.approve(override_id, actor(who), req.note, dry_run=req.dry_run))
 
     @app.post("/overrides/{override_id}/reject")
     def reject(override_id: int, req: ActionRequest, who=steward):
-        return _act(lambda: matcher().revoke(override_id, who[0] if who else None, req.note, rejected=True))
+        if req.dry_run:
+            return {"id": override_id, "preview": True, "applied": "would reject the proposal"}
+        return write(lambda m: m.revoke(override_id, actor(who), req.note, rejected=True))
 
     @app.delete("/overrides/{override_id}")
     def revoke(override_id: int, who=steward):
-        return _act(lambda: matcher().revoke(override_id, who[0] if who else None))
+        return write(lambda m: m.revoke(override_id, actor(who), propose=four_eyes))
 
-    @app.post("/records/{source}/{record_id}/split")
-    def split(source: str, record_id: str, req: ActionRequest, who=steward):
-        return _act(lambda: matcher().split_out(f"{source}:{record_id}", who[0] if who else None, req.note, req.dry_run))
+    class SplitRequest(ActionRequest):
+        record_key: str
+
+    @app.post("/split")
+    def split(req: SplitRequest, who=steward):
+        """Split a record (source:record_id - in the body, so any record id works) out of its customer."""
+        return write(lambda m: m.split_out(req.record_key, actor(who), req.note, req.dry_run,
+                                           propose=four_eyes))
 
     @app.post("/customers/{customer_id}/merge")
     def merge(customer_id: int, req: MergeRequest, who=steward):
-        return _act(lambda: matcher().merge_customers(customer_id, req.other, who[0] if who else None, req.note,
-                                                      req.dry_run))
+        return write(lambda m: m.merge_customers(customer_id, req.other, actor(who), req.note,
+                                                 req.dry_run, propose=four_eyes))
 
     class PossibleRequest(BaseModel):
         source: str
@@ -764,8 +799,8 @@ def create_app(eng, require_keys=None):
             c.execute(golden_pins.delete().where(golden_pins.c.record_key == req.record_key)
                       .where(golden_pins.c.field == req.field))
             c.execute(insert(golden_pins).values(record_key=req.record_key, field=req.field, value=req.value,
-                                                 created_at=db.now(), created_by=who[0] if who else None, note=req.note))
-            c.execute(insert(steward_log).values(at=db.now(), actor=who[0] if who else None, action="pinned",
+                                                 created_at=db.now(), created_by=actor(who), note=req.note))
+            c.execute(insert(steward_log).values(at=db.now(), actor=actor(who), action="pinned",
                                                  a=req.record_key, detail=json.dumps({"field": req.field, "value": req.value}),
                                                  note=req.note))
         return {"pinned": req.field, "value": req.value}
@@ -777,17 +812,16 @@ def create_app(eng, require_keys=None):
             if row is None:
                 raise HTTPException(404, "pin not found")
             c.execute(golden_pins.delete().where(golden_pins.c.id == pin_id))
-            c.execute(insert(steward_log).values(at=db.now(), actor=who[0] if who else None, action="unpinned",
+            c.execute(insert(steward_log).values(at=db.now(), actor=actor(who), action="unpinned",
                                                  a=row["record_key"], detail=json.dumps({"field": row["field"],
                                                                                          "value": row["value"]})))
         return {"unpinned": row["field"]}
 
     @app.get("/stewards", dependencies=[read])
-    def stewards(days: int = 30):
+    def stewards(days: int = Query(30, ge=1, le=3650)):
         """Steward activity: actions per steward, how often their decisions overturned the
         model (same on a pair it scored below the threshold, different on one above), and
         decisions per day."""
-        import pandas as pd
         since = db.now() - timedelta(days=days)
         with eng.connect() as c:
             log = pd.read_sql(select(steward_log.c.at, steward_log.c.actor, steward_log.c.action, steward_log.c.detail)
@@ -821,10 +855,10 @@ def create_app(eng, require_keys=None):
     @app.post("/match", dependencies=[match_role])
     def match(req: MatchRequest):
         try:
-            return matcher().match(req.source, req.record_id, req.fields, req.write)
-        except PermissionError as e:
-            raise HTTPException(409, str(e)) from None
-        except KeyError as e:
-            raise HTTPException(400, str(e)) from None
+            return write(lambda m: m.match(req.source, req.record_id, req.fields, req.write))
+        except HTTPException as e:
+            if e.status_code == 404:                     # an unknown source is the caller's mistake
+                raise HTTPException(400, e.detail) from None
+            raise
 
     return app

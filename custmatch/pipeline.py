@@ -186,11 +186,14 @@ def confidence(n, pairs, score, labels):
     return np.where(cnt > 0, tot / np.maximum(cnt, 1), 1 - best)
 
 
-def run(config_path, labels_path, out_dir, seed=0, log=print, model_dir=None, previous_dir=None):
+def run(config_path, labels_path, out_dir, seed=0, log=print, model_dir=None, previous_dir=None,
+        previous_extra=None, issued=-1):
     """model_dir: reuse that run's trained model, threshold and
     blocking rules instead of training (labels_path may then be None) - rescoring nightly with a
     fixed model. previous_dir: keep that run's customer IDs where records overlap and extend its
-    history.csv (stewardship.carry_ids)."""
+    history.csv (stewardship.carry_ids). previous_extra: {record key: customer ID} given since
+    that run (a service's real-time matches), kept like the run's own; issued: the highest
+    customer ID given out anywhere else, so new customers start above it."""
     import time
     t_start, stages = time.time(), {}
 
@@ -376,7 +379,9 @@ def run(config_path, labels_path, out_dir, seed=0, log=print, model_dir=None, pr
     if previous_dir is not None:
         prev = pd.read_csv(Path(previous_dir) / "clusters.csv", dtype=str)
         previous = dict(zip(prev.source + ":" + prev.record_id, prev.customer_id.astype(int)))
-        cust_id, events = stewardship.carry_ids(keys, customers, previous, stewardship.highest_issued(previous_dir))
+        previous.update(previous_extra or {})
+        cust_id, events = stewardship.carry_ids(keys, customers, previous,
+                                                max(stewardship.highest_issued(previous_dir), int(issued)))
     else:
         _, cust_id = np.unique(customers, return_inverse=True)
         events = stewardship.carry_ids(keys, customers, {})[1]

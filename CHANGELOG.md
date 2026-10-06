@@ -10,7 +10,13 @@ a million records), and gives data stewards a dashboard: the review queue with s
 breakdowns, customers as a network of links, merge and split with previews, golden-record
 lineage and pinned values, decisions that train the next run (79.5 -> 88.8 clustered F1 over
 three review rounds on the demo), four-eyes approval, an audit log, and the model's accuracy and
-the data's quality - every panel explained. API keys with roles. Library changes made for it:
+the data's quality - every panel explained. API keys with roles. Reviewed before release for correctness, simplicity and security: real-time work arriving during
+a batch run is reconciled by the next run, not lost; real-time customer IDs survive batch runs
+and are never given to anyone else; a matcher that another process wrote past rebuilds itself;
+four-eyes covers merges, splits and revocations, and a proposal no longer replaces the applied
+decision it would change; record ids may hold any printable character; list endpoints are capped,
+the dashboard has a content security policy, the image runs as a non-root user. Library changes
+made for it:
 the standard features are vectorised (2.8x faster, identical values), blocking reports pairs per
 key, runs record their threshold sweep, `"trusted_ids"` columns are kept by the loader (they
 were silently ignored unless also extra fields), and evidence no longer calls two blank streets

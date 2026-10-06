@@ -1,3 +1,4 @@
+# Set CUSTMATCH_DB_PASSWORD for anything but a local trial.
 # A local trial with Postgres (API on localhost:8765): docker compose -f server/docker-compose.yml up --build
 #   load the demo and run a batch: docker compose -f server/docker-compose.yml --profile batch run --rm batch
 #   rebuild both images after a change: docker compose -f server/docker-compose.yml --profile batch build
@@ -15,15 +16,15 @@
 services:
   db:
     image: postgres:16
-    environment: {POSTGRES_USER: custmatch, POSTGRES_PASSWORD: custmatch, POSTGRES_DB: custmatch}
+    environment: {POSTGRES_USER: custmatch, POSTGRES_PASSWORD: "${CUSTMATCH_DB_PASSWORD:-custmatch}", POSTGRES_DB: custmatch}
     healthcheck: {test: ["CMD", "pg_isready", "-U", "custmatch"], interval: 2s, retries: 30}
   api:
     build: {context: .., dockerfile: server/Dockerfile}
     environment: &env
-      CUSTMATCH_DB_URL: postgresql+psycopg://custmatch:custmatch@db/custmatch
+      CUSTMATCH_DB_URL: postgresql+psycopg://custmatch:${CUSTMATCH_DB_PASSWORD:-custmatch}@db/custmatch
       CUSTMATCH_DATA_DIR: /data
-    volumes: [runs:/data, ../examples/demo:/demo:ro]
-    ports: ["8765:8000"]
+    volumes: ["runs:/data:ro", ../examples/demo:/demo:ro]     # the API only reads run files
+    ports: ["127.0.0.1:8765:8000"]                            # this machine only; put TLS in front to expose it
     depends_on: {db: {condition: service_healthy}}
     restart: unless-stopped
   batch:

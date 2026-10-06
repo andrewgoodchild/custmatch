@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 import pandas as pd
-from sqlalchemy import select, update
+from sqlalchemy import select
 
 from custmatch import pipeline
 
@@ -21,7 +21,7 @@ def _inputs(conn, cfg, work):
     for src in cfg["sources"]:
         rows = conn.execute(select(source_records.c.fields).where(source_records.c.source == src["name"])
                             .where(source_records.c.deleted_at.is_(None))).scalars().all()
-        rows = [json.loads(r) if isinstance(r, str) else r for r in rows]
+        rows = [db.as_json(r) for r in rows]
         cols = list(dict.fromkeys(list(src["columns"].values()) + [k for r in rows[:1] for k in r]))
         frame = pd.DataFrame(rows, columns=cols).fillna("").astype(str)
         path = work / f"{src['name']}.parquet"
@@ -65,17 +65,49 @@ def _with_decisions(lab, decisions):
     return pd.concat([lab, extra[[c for c in lab.columns if c in extra.columns]]], ignore_index=True), len(extra)
 
 
+def _realtime_snapshot(eng):
+    """Taken before the run reads its inputs: the highest seq of each real-time table (rows up
+    to it are in the run's input, so it reconciles them; later ones stay pending), each pending
+    real-time record's customer as a vote for keeping that ID, and the highest customer ID the
+    real-time matcher ever issued, so the run never gives a new customer one of them."""
+    from sqlalchemy import func
+    with eng.connect() as c:
+        snap = {t: c.execute(select(func.max(t.c.seq))).scalar()
+                for t in (realtime_records, realtime_merges, realtime_moves)}
+        rows = c.execute(select(realtime_records.c.source, realtime_records.c.record_id, realtime_records.c.customer_id)
+                         .where(realtime_records.c.reconciled_run.is_(None))).all()
+        merges = c.execute(select(realtime_merges.c.from_customer, realtime_merges.c.into_customer)
+                           .where(realtime_merges.c.reconciled_run.is_(None)).order_by(realtime_merges.c.seq)).all()
+        moves = c.execute(select(realtime_moves.c.source, realtime_moves.c.record_id, realtime_moves.c.to_customer)
+                          .where(realtime_moves.c.reconciled_run.is_(None)).order_by(realtime_moves.c.seq)).all()
+        issued = max([-1] + [int(x) for x in (
+            c.execute(select(func.max(realtime_records.c.customer_id))).scalar(),
+            c.execute(select(func.max(realtime_moves.c.to_customer))).scalar(),
+            c.execute(select(func.max(realtime_merges.c.into_customer))).scalar()) if x is not None])
+    into = {int(a): int(b) for a, b in merges}
+
+    def resolve(cid):
+        seen = set()
+        while cid in into and cid not in seen:
+            seen.add(cid)
+            cid = into[cid]
+        return cid
+    votes = {f"{s}:{r}": resolve(int(cid)) for s, r, cid in rows}
+    votes.update({f"{s}:{r}": int(to) for s, r, to in moves})       # a record split out keeps its new ID
+    return snap, votes, issued
+
+
 def run_batch(eng, config_path, labels_path, data_dir, log=print, decisions_as_labels=True):
     """decisions_as_labels: stewards' decisions also train the model (as well as overriding their
     own pairs) - server/learning_test.py measures what that gives."""
     config_path, data_dir = Path(config_path).resolve(), Path(data_dir)
     cfg = json.loads(config_path.read_text())
     if cfg.get("overrides"):                                # paths in the config stay relative to it
-        ov = cfg["overrides"]
-        cfg["overrides"] = [str((config_path.parent / x).resolve()) for x in ([ov] if isinstance(ov, str) else ov)]
+        cfg["overrides"] = [str((config_path.parent / x).resolve()) for x in db.as_list(cfg["overrides"])]
     with eng.connect() as c:
         prev = db.current(c)
         input_load = db.latest_load_id(c)
+    snap, votes, issued = _realtime_snapshot(eng)          # before the inputs: what this run will reconcile
     run_id = db.new_run(eng)
     out = data_dir / "runs" / f"run-{run_id:05d}"
     work = out / "inputs"
@@ -88,11 +120,11 @@ def run_batch(eng, config_path, labels_path, data_dir, log=print, decisions_as_l
         # stewards' decisions in the database join any overrides file the config names
         with eng.connect() as c:
             ov = pd.read_sql(select(overrides.c.a, overrides.c.b, overrides.c.decision)
-                             .where(overrides.c.status == "applied"), c)          # not proposals awaiting approval
+                             .where(overrides.c.status == "applied")              # not proposals awaiting approval
+                             .where(overrides.c.decision.in_(("same", "different"))), c)
         if len(ov):
             ov.to_csv(work / "overrides.csv", index=False)
-            have = run_cfg.get("overrides") or []
-            run_cfg["overrides"] = ([have] if isinstance(have, str) else have) + [str(work / "overrides.csv")]
+            run_cfg["overrides"] = db.as_list(run_cfg.get("overrides")) + [str(work / "overrides.csv")]
         (work / "config.json").write_text(json.dumps(run_cfg))
         # labels on records a later full load deleted cannot train the run: dropped, and reported
         lab = pd.read_csv(labels_path, dtype=str, keep_default_na=False)
@@ -106,7 +138,8 @@ def run_batch(eng, config_path, labels_path, data_dir, log=print, decisions_as_l
         lab[keep].to_csv(work / "labels.csv", index=False)
         dropped_labels = int((~keep).sum())
         s = pipeline.run(work / "config.json", work / "labels.csv", out / "result", log=log,
-                         previous_dir=Path(prev["artifact_uri"]) if prev else None)
+                         previous_dir=Path(prev["artifact_uri"]) if prev else None,
+                         previous_extra=votes, issued=issued)
         summary = {"records": s["records"], "customers": s["customers"], "threshold": s["threshold"],
                    "records_by_source": counts, "labels_dropped_for_deleted_records": dropped_labels,
                    "labels_from_decisions": learned,
@@ -115,14 +148,8 @@ def run_batch(eng, config_path, labels_path, data_dir, log=print, decisions_as_l
                    "labelled_pairs": s.get("labelled_pairs"), "candidate_pairs": s.get("candidate_pairs"),
                    "feature_importance": _importance(out / "result" / "state"),
                    "warnings": s["warnings"]}
-        n, retired = db.publish(eng, run_id, out / "result", summary, input_load)
-        with eng.begin() as c:                              # every API record so far is now confirmed or moved
-            c.execute(update(realtime_records).where(realtime_records.c.reconciled_run.is_(None))
-                      .values(reconciled_run=run_id))
-            c.execute(update(realtime_merges).where(realtime_merges.c.reconciled_run.is_(None))
-                      .values(reconciled_run=run_id))
-            c.execute(update(realtime_moves).where(realtime_moves.c.reconciled_run.is_(None))
-                      .values(reconciled_run=run_id))
+        # the real-time rows the run saw are confirmed or moved by it, in the publish transaction
+        n, retired = db.publish(eng, run_id, out / "result", summary, input_load, reconcile=snap)
         log(f"run {run_id} published: {n:,} records, {summary['customers']:,} customers, "
             f"input up to load {input_load}; retired runs {retired}")
         return run_id, summary

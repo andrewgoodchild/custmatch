@@ -58,7 +58,8 @@ point. Without Docker: `pip install ./ ./server` from the repository.
 | `CUSTMATCH_MAX_RUN_AGE_HOURS` | 36 | Warn when the current run is older |
 | `CUSTMATCH_MAX_CUSTOMER_CHANGE` | 5 | Warn when the customer count moves by more than this % between runs |
 | `CUSTMATCH_MAX_REVIEW` | 1000 | Warn when the review queue is longer |
-| `CUSTMATCH_FOUR_EYES` | off | `on`: a steward's decision waits until a different steward approves it (Decisions tab) |
+| `CUSTMATCH_FOUR_EYES` | off | `on`: a steward's decisions, merges, splits and revocations wait until a different steward approves them (Decisions tab). Needs authentication on |
+| `CUSTMATCH_DB_PASSWORD` | `custmatch` | The Compose file's Postgres password: set it for anything but a local trial |
 
 The matching itself is configured by the custmatch config file (sources, columns, rules) and the
 labels file: see the [guide](https://github.com/andrewgoodchild/custmatch/blob/main/docs/guide.md). The database creates and upgrades its own tables
@@ -93,7 +94,8 @@ and `mode` is:
 - `incremental`: new and changed records only.
 
 The scheduler waits until a file's size has stopped changing, loads it, and moves it to
-`inbox/done/` (or `inbox/failed/`, with an alert). Each load is recorded: what it inserted,
+`inbox/done/` (or `inbox/failed/`, with an alert). The image runs as user 10001: on Linux, make the
+inbox folder writable by it (`chown 10001 inbox`). Each load is recorded: what it inserted,
 updated, deleted and left unchanged, and every version of every record.
 
 **By hand:** `custmatch-server load CONFIG SOURCE FILE [--full]`.

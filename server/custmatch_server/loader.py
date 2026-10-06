@@ -63,12 +63,10 @@ def _apply(eng, source, frame, id_column, load_id, mode):
                 "last_load_id": load_id, "updated_at": t, "deleted_at": None}))
         _bulk_update(c, source, load_id, t,
                      [(rid, incoming[rid][0], incoming[rid][1]) for rid in changed], gone)
-        versions = [{"source": source, "record_id": r, "load_id": load_id, "change": "insert",
-                     "fields": incoming[r][0], "content_hash": incoming[r][1]} for r in new]
-        versions += [{"source": source, "record_id": r, "load_id": load_id, "change": "update",
-                      "fields": incoming[r][0], "content_hash": incoming[r][1]} for r in changed]
-        versions += [{"source": source, "record_id": r, "load_id": load_id, "change": "delete",
-                      "fields": None, "content_hash": None} for r in gone]
+        versions = [{"source": source, "record_id": r, "load_id": load_id, "change": change,
+                     "fields": incoming[r][0] if change != "delete" else None,
+                     "content_hash": incoming[r][1] if change != "delete" else None}
+                    for rids, change in ((new, "insert"), (changed, "update"), (gone, "delete")) for r in rids]
         db._bulk(c, source_record_versions, pd.DataFrame(versions, columns=[
             "source", "record_id", "load_id", "change", "fields", "content_hash"]))
     return {"inserted": len(new), "updated": len(changed), "deleted": len(gone),

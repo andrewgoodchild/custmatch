@@ -7,3 +7,15 @@ data
 **/__pycache__
 results/llm
 external
+**/*.db
+**/*.sqlite
+**/*.parquet
+**/*.csv
+!examples/**
+**/build
+**/*.egg-info
+results
+scripts
+poc
+tests
+!custmatch/data/*.csv

@@ -21,10 +21,8 @@ matcher uses the default keys).
 Merges are written to realtime_merges and replayed at start, so a restart keeps them."""
 import json
 import os
-import socket
 import threading
 import time
-import uuid
 from collections import defaultdict
 from pathlib import Path
 
@@ -40,6 +38,11 @@ from . import db, loader
 from .schema import overrides, realtime_merges, realtime_moves, realtime_records, source_records, steward_log
 
 LEASE = "matcher"
+
+
+class StaleMatcher(Exception):
+    """Another process wrote while this one did not hold the lease: its memory is out of date.
+    The API rebuilds the matcher and retries."""
 MERGE, MERGE_SCORE = "strong", 0.9    # how a record linking to several customers merges them (_plan;
                                       # server/replay_test.py compares the policies)
 
@@ -127,6 +130,10 @@ class Matcher:
         matcher after a batch run keeps its lease (a new name would wait out the old lease)."""
         self.eng, self.run_id = eng, run["id"]
         result = Path(run["artifact_uri"])
+        data_dir = os.environ.get("CUSTMATCH_DATA_DIR")
+        if data_dir and not result.resolve().is_relative_to(Path(data_dir).resolve()):
+            # the model is a pickle: loading one from elsewhere would run whatever it holds
+            raise PermissionError(f"run {run['id']}'s files are outside CUSTMATCH_DATA_DIR: not loaded")
         st = result / "state"
         self.model = pd.read_pickle(st / "model.pkl")
         self.cfg = json.loads((st / "config.json").read_text())
@@ -148,8 +155,16 @@ class Matcher:
         self.max_block = schema.max_block(self.cfg) or 60
         self.fopts = schema.feature_options(self.cfg)
         self.lock = threading.Lock()
-        self.holder = holder or f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
-        self.next_customer = int(self.cust.max()) + 1 if n else 0
+        self.holder = holder or db.holder_name()
+        # new customers start above every ID the run's history ever used (merged-away ones too);
+        # pending real-time IDs raise it further as they are replayed (_add, _set_customer)
+        self.next_customer = max(int(self.cust.max()) if n else -1, stewardship.highest_issued(result)) + 1
+        self.seen = self._watermark()                    # what this process has seen of others' writes
+        self.fake_names, self.fake_addrs = set(), set()  # values the batch run blanked as placeholders
+        if self.cfg.get("placeholders") and (result / "placeholders.csv").exists():
+            ph = pd.read_csv(result / "placeholders.csv", dtype=str, keep_default_na=False)
+            self.fake_names = set(ph.name[ph.fake_name == "True"].str.strip())
+            self.fake_addrs = set(ph.address[ph.fake_address == "True"].str.strip())
         self.merge, self.merge_score = MERGE, MERGE_SCORE
         self.lease_until = 0.0                           # renew the lease only when half its time is left
         # the batch run's rules (stewardship.py), online
@@ -163,8 +178,7 @@ class Matcher:
                 has = np.flatnonzero(v != "")
                 self.trusted[col] = HashIndex(_hash_strings(v[has]), has.astype(np.int64))
         self.must, self.cannot = defaultdict(set), defaultdict(set)     # record key -> keys
-        for path in ([self.cfg["overrides"]] if isinstance(self.cfg.get("overrides"), str)
-                     else self.cfg.get("overrides") or []):
+        for path in db.as_list(self.cfg.get("overrides")):
             if Path(path).exists():
                 for a, b, d in pd.read_csv(path, dtype=str, keep_default_na=False)[["a", "b", "decision"]].values:
                     self._remember(a, b, d.strip().lower())
@@ -174,8 +188,8 @@ class Matcher:
                                      .order_by(overrides.c.id)):
                 self._remember(a, b, d)
         with eng.connect() as c:                         # API records the run does not include yet, in order
-            pending = c.execute(select(realtime_records.c.source, realtime_records.c.customer_id,
-                                       source_records.c.fields)
+            pending = c.execute(select(realtime_records.c.source, realtime_records.c.record_id,
+                                       realtime_records.c.customer_id, source_records.c.fields)
                                 .join(source_records, (source_records.c.source == realtime_records.c.source)
                                       & (source_records.c.record_id == realtime_records.c.record_id))
                                 .where(realtime_records.c.reconciled_run.is_(None))
@@ -187,7 +201,9 @@ class Matcher:
                                      realtime_moves.c.to_customer)
                               .where(realtime_moves.c.reconciled_run.is_(None))).all()
         for r in pending:
-            fields = json.loads(r["fields"]) if isinstance(r["fields"], str) else r["fields"]
+            if self._index_of(f"{r['source']}:{r['record_id']}") is not None:
+                continue                                 # already in the run (it read the record before reconciling)
+            fields = db.as_json(r["fields"])
             self._add(self._normalise(r["source"], fields), int(r["customer_id"]))
         # then the merges and splits, in the order they happened
         events = [(t, "merge", (into, gone)) for t, into, gone in merges] + \
@@ -227,12 +243,20 @@ class Matcher:
     # ---------------------------------------------------------------- records in, scored
     def _normalise(self, source, fields):
         """One record as the batch run would clean it: the library's own loader, from memory."""
-        src = next((s for s in self.cfg["sources"] if s["name"] == source), None)
-        if src is None:
-            raise KeyError(f"unknown source {source!r}")
+        src = self._source(source)
         frame = pd.DataFrame([{c: str(fields.get(c, "")) for c in src["columns"].values()}])
         df, _ = io.load_config(self.cfg | {"sources": [src]}, self.base_dir, data={source: frame},
                                whole_config=False)
+        if self.cfg.get("placeholders"):                 # as the batch run does: patterns, and its flagged values
+            from custmatch import placeholders
+            from custmatch.country import refresh_names
+            df, _, _ = placeholders.blank(df)
+            r = df.iloc[0]
+            if f"{r.first_name} {r.last_name}".strip() in self.fake_names:
+                df.loc[:, ["first_name", "middle_initial", "last_name"]] = ""
+                df = refresh_names(df)
+            if f"{r.addr_number} {r.addr_street}".strip() in self.fake_addrs:
+                df.loc[:, ["addr_number", "addr_street", "addr_unit"]] = ""
         return {c: (df.iloc[0][c] if c in df.columns else "") for c in self.cols}
 
     def _hashes(self, row):
@@ -359,6 +383,10 @@ class Matcher:
             self.index.add(h, i)
         for f in ("first_name", "last_name"):
             self.counts[f].add(_hash_strings([row[f]])[0])
+        for col, idx in self.trusted.items():           # a later record with this loyalty number joins it
+            v = str(row.get(col, "")).strip()
+            if v:
+                idx.add(_hash_strings([v])[0], i)
         self.next_customer = max(self.next_customer, int(customer_id) + 1)
 
     def _set_customer(self, i, customer_id):
@@ -370,9 +398,9 @@ class Matcher:
         self.next_customer = max(self.next_customer, int(customer_id) + 1)
 
     def _merge(self, into, gone):
-        gone = np.array(sorted(gone), dtype=np.int64)
-        self.cust[np.isin(self.cust, gone)] = into
-        self.cust_added = [into if c in set(gone.tolist()) else c for c in self.cust_added]
+        gone = {int(g) for g in gone}
+        self.cust[np.isin(self.cust, np.fromiter(gone, dtype=np.int64))] = into
+        self.cust_added = [into if c in gone else c for c in self.cust_added]
 
     # ---------------------------------------------------------------- the batch run's rules
     def _remember(self, a, b, decision):
@@ -387,7 +415,7 @@ class Matcher:
     def _index_of(self, key):
         source, _, record_id = key.partition(":")
         for i in self.by_key.get(_record_hash(source, record_id)):
-            if self._key(i) == key:
+            if self._key(i) == key:                     # (a shared hash is checked against the key)
                 return i
         return None
 
@@ -434,16 +462,14 @@ class Matcher:
 
     # ---------------------------------------------------------------- the API's operations
     def lookup(self, source, record_id):
-        key = f"{source}:{record_id}"
-        for i in self.by_key.get(_record_hash(source, record_id)):
-            if self._key(i) == key:                     # (a shared hash is checked against the key)
-                return str(self._customer(i))
-        return None
+        i = self._index_of(f"{source}:{record_id}")
+        return None if i is None else str(self._customer(i))
 
     def match(self, source, record_id, fields, write=False):
         """The customer this record belongs to. write=True adds it (lease required): it joins the
         customer it links to, merges the customers if it links to several, or starts a new one."""
-        row = self._normalise(source, dict(fields, **{self._id_column(source): record_id}))
+        given = dict(fields, **{self._id_column(source): record_id})
+        row = self._normalise(source, given)
         if not write:
             linked, evidence, best, rules = self._decide(row)
             return {"customer_id": linked[0] if linked else None, "merges": linked[1:], "evidence": evidence,
@@ -456,14 +482,13 @@ class Matcher:
                         "written": False, "note": "record already known"}
             linked, evidence, best, rules = self._decide(row)
             cid = linked[0] if linked else str(self.next_customer)
-            src = next(s for s in self.cfg["sources"] if s["name"] == source)
-            given = dict(fields, **{self._id_column(source): record_id})
-            full = {k: str(given[k]) for k in loader.mapped_columns(src, given)}   # only what matching uses
+            full = {k: str(given[k]) for k in loader.mapped_columns(self._source(source), given)}   # only what matching uses
             with self.eng.begin() as c:                 # the record and the decision, together
                 loader.write_api_record(c, source, record_id, full)
-                c.execute(insert(realtime_records).values(
+                res = c.execute(insert(realtime_records).values(
                     source=source, record_id=record_id, customer_id=int(cid), score=best,
                     matched_against_run=self.run_id, created_at=db.now()))
+                self._saw(records=res.inserted_primary_key[0])
                 self._write_merges(c, int(cid), [int(x) for x in linked[1:]], f"record {source}:{record_id} links them")
             self._merge(int(cid), {int(x) for x in linked[1:]})
             self._add(row, cid)
@@ -471,10 +496,27 @@ class Matcher:
                 "provisional": True, "written": True}
 
     def _lease(self):
+        """Hold the write lease. Taking it back after a gap - free, expired, or another process's
+        - means someone else may have written meanwhile: if so, this memory is stale."""
         if time.monotonic() > self.lease_until:
-            if not db.take_lease(self.eng, LEASE, self.holder, seconds=60):
+            taken, held = db.take_lease(self.eng, LEASE, self.holder, seconds=60, report=True)
+            if not taken:
                 raise PermissionError("another matcher holds the write lease")
             self.lease_until = time.monotonic() + 30
+            if not held:
+                now = self._watermark()
+                if now[0] > self.seen[0] or now[1] > self.seen[1]:
+                    raise StaleMatcher("another process wrote since this matcher loaded")
+
+    def _watermark(self):
+        """(highest real-time record seq, highest steward-log id) in the database."""
+        from sqlalchemy import func
+        with self.eng.connect() as c:
+            return (c.execute(select(func.max(realtime_records.c.seq))).scalar() or 0,
+                    c.execute(select(func.max(steward_log.c.id))).scalar() or 0)
+
+    def _saw(self, records=None, log=None):
+        self.seen = (max(self.seen[0], records or 0), max(self.seen[1], log or 0))
 
     def _write_merges(self, c, into, gone, reason):
         for g in gone:
@@ -483,9 +525,10 @@ class Matcher:
 
     # ---------------------------------------------------------------- stewards' actions
     def _log(self, c, actor, action, a=None, b=None, customer_id=None, detail=None, note=None):
-        c.execute(insert(steward_log).values(at=db.now(), actor=actor, action=action, a=a, b=b,
-                                             customer_id=None if customer_id is None else int(customer_id),
-                                             detail=None if detail is None else json.dumps(detail), note=note))
+        res = c.execute(insert(steward_log).values(at=db.now(), actor=actor, action=action, a=a, b=b,
+                                                   customer_id=None if customer_id is None else int(customer_id),
+                                                   detail=None if detail is None else json.dumps(detail), note=note))
+        self._saw(log=res.inserted_primary_key[0])
 
     def _model_score(self, a, b):
         try:
@@ -493,11 +536,14 @@ class Matcher:
         except Exception:  # noqa: BLE001 - a record not here yet, a model without a breakdown
             return None
 
-    def _effect(self, a, b, decision):
-        """What a decision would do now: (effect text, customer of a, customer of b, merge?)."""
+    def _effect(self, a, b, decision, keep=None):
+        """What a decision would do now: (effect text, surviving customer, merged-away customer, merge?).
+        keep: the customer to survive a merge (default: a's)."""
         ia, ib = self._index_of(a), self._index_of(b)
         ca = None if ia is None else self._customer(ia)
         cb = None if ib is None else self._customer(ib)
+        if keep is not None and cb == keep:
+            ca, cb = cb, ca
         if ca is None or cb is None:
             return "stored: a record is not here yet; it applies when it arrives", ca, cb, False
         if decision == "same" and ca != cb:
@@ -511,13 +557,40 @@ class Matcher:
             return f"stored; customer {ca} is split at the next batch run (or split the record out now)", ca, cb, False
         return "stored; already so", ca, cb, False
 
-    def decide_override(self, a, b, decision, created_by=None, note=None, dry_run=False, propose=False):
+    def _forget(self, a, b):
+        for d in (self.must, self.cannot):
+            d[a].discard(b)
+            d[b].discard(a)
+
+    def _apply(self, c, a, b, decision, actor, note, keep=None, why="a steward's"):
+        """Write an applied decision (replacing the pair's applied one) and carry it out now."""
+        c.execute(overrides.delete().where(overrides.c.a == a).where(overrides.c.b == b)
+                  .where(overrides.c.status == "applied"))
+        c.execute(insert(overrides).values(a=a, b=b, decision=decision, created_at=db.now(), created_by=actor,
+                                           note=note, status="applied"))
+        self._remember(a, b, decision)
+        applied, ca, cb, merge = self._effect(a, b, decision, keep)
+        if merge:
+            self._write_merges(c, ca, [cb], f"{why} \"same\": {a} = {b}")
+        return applied, ca, cb, merge
+
+    def _propose(self, c, a, b, decision, actor, note):
+        """Four-eyes: store a proposal (replacing the pair's earlier proposal, never its applied decision)."""
+        c.execute(overrides.delete().where(overrides.c.a == a).where(overrides.c.b == b)
+                  .where(overrides.c.status == "proposed"))
+        c.execute(insert(overrides).values(a=a, b=b, decision=decision, created_at=db.now(), created_by=actor,
+                                           note=note, status="proposed"))
+        self._log(c, actor, "proposed", a, b or None, detail={"decision": decision}, note=note)
+        return "proposed: applied when another steward approves it"
+
+    def decide_override(self, a, b, decision, created_by=None, note=None, dry_run=False, propose=False, keep=None):
         """Record a steward's decision on two records (keys source:record_id) and apply it now
         where it can be: "same" merges their customers (unless a "different" or a duplicate-free
         source keeps them apart - then it waits, as in the batch run); "different" stops any later
         merge, and if the two are already in one customer the split waits for the next batch run,
         which cuts the weakest link between them. dry_run: say what it would do, change nothing.
-        propose: four-eyes - stored as a proposal, applied when another steward approves it."""
+        propose: four-eyes - stored as a proposal, applied when another steward approves it.
+        keep: the customer that survives a merge."""
         decision = decision.strip().lower()
         if decision not in ("same", "different"):
             raise ValueError("decision must be same or different")
@@ -526,29 +599,21 @@ class Matcher:
             raise ValueError("a decision needs two different records")
         if dry_run:
             with self.lock:
-                effect, ca, cb, _ = self._effect(a, b, decision)
+                effect, ca, cb, _ = self._effect(a, b, decision, keep)
             return {"a": a, "b": b, "decision": decision, "preview": True,
                     "applied": ("would be proposed for approval; when approved: " + effect) if propose else effect,
-                    "customers": {a: None if ca is None else str(ca), b: None if cb is None else str(cb)},
                     "model_score": self._model_score(a, b)}
         self._lease()
         score = self._model_score(a, b)
+        merge, ca, cb = False, None, None
         with self.lock:
             with self.eng.begin() as c:
-                c.execute(overrides.delete().where(overrides.c.a == a).where(overrides.c.b == b))
-                c.execute(insert(overrides).values(a=a, b=b, decision=decision, created_at=db.now(),
-                                                   created_by=created_by, note=note,
-                                                   status="proposed" if propose else "applied"))
                 if propose:
-                    effect, ca, cb, merge = self._effect(a, b, decision)
-                    applied, merge = "proposed: applied when another steward approves it", False
+                    applied = self._propose(c, a, b, decision, created_by, note)
                 else:
-                    self._remember(a, b, decision)
-                    applied, ca, cb, merge = self._effect(a, b, decision)
-                    if merge:
-                        self._write_merges(c, ca, [cb], f"a steward's \"same\": {a} = {b}")
-                self._log(c, created_by, "proposed" if propose else "decided", a, b,
-                          detail={"decision": decision, "model_score": score, "effect": applied}, note=note)
+                    applied, ca, cb, merge = self._apply(c, a, b, decision, created_by, note, keep)
+                    self._log(c, created_by, "decided", a, b,
+                              detail={"decision": decision, "model_score": score, "effect": applied}, note=note)
             if merge:
                 self._merge(ca, {cb})
         ia, ib = self._index_of(a), self._index_of(b)
@@ -556,55 +621,76 @@ class Matcher:
                 "customers": {a: None if ia is None else str(self._customer(ia)),
                               b: None if ib is None else str(self._customer(ib))}}
 
-    def approve(self, override_id, by, note=None):
-        """Four-eyes: apply a proposed decision - by someone other than its proposer."""
+    def _row(self, override_id, status=None):
         with self.eng.connect() as c:
             row = c.execute(select(overrides).where(overrides.c.id == override_id)).mappings().first()
-        if row is None or row["status"] != "proposed":
-            raise KeyError("no proposed decision with that id")
-        if by is not None and by == row["created_by"]:
-            raise PermissionError("a decision is approved by someone other than its proposer")
-        self._lease()
+        if row is None or (status and row["status"] != status):
+            raise KeyError(f"no {status or ''} decision with that id".replace("  ", " "))
+        return row
+
+    def approve(self, override_id, by, note=None, dry_run=False):
+        """Four-eyes: carry out a proposal - a decision, a revocation or a split - by a named
+        steward other than its proposer."""
+        row = self._row(override_id, "proposed")
+        if by is None or by == row["created_by"]:
+            raise PermissionError("a proposal is approved by a named steward other than its proposer")
         a, b, decision = row["a"], row["b"], row["decision"]
+        if dry_run:
+            what = {"revoke": f"revoke the decision on {a} and {b}", "split": f"split {a} out of its customer"}
+            return {"id": override_id, "preview": True,
+                    "applied": "would " + what.get(decision, f"apply {decision} for {a} and {b}")}
+        if decision == "split":
+            out = self._split(a, by, row["note"], proposed_by=row["created_by"])
+            with self.eng.begin() as c:
+                c.execute(overrides.delete().where(overrides.c.id == override_id))
+            return {"id": override_id, "applied": out["applied"]}
+        self._lease()
+        merge, ca, cb = False, None, None
         with self.lock:
             with self.eng.begin() as c:
-                c.execute(overrides.update().where(overrides.c.id == override_id)
-                          .values(status="applied", approved_by=by, approved_at=db.now()))
-                self._remember(a, b, decision)
-                applied, ca, cb, merge = self._effect(a, b, decision)
-                if merge:
-                    self._write_merges(c, ca, [cb], f"a steward's \"same\" (approved): {a} = {b}")
-                self._log(c, by, "approved", a, b, detail={"decision": decision, "proposed_by": row["created_by"],
-                                                           "effect": applied}, note=note)
+                c.execute(overrides.delete().where(overrides.c.id == override_id))
+                if decision == "revoke":
+                    c.execute(overrides.delete().where(overrides.c.a == a).where(overrides.c.b == b)
+                              .where(overrides.c.status == "applied"))
+                    self._forget(a, b)
+                    applied = "revoked"
+                else:
+                    applied, ca, cb, merge = self._apply(c, a, b, decision, row["created_by"], row["note"],
+                                                         why="a steward's (approved)")
+                self._log(c, by, "approved", a, b or None,
+                          detail={"decision": decision, "proposed_by": row["created_by"], "effect": applied}, note=note)
             if merge:
                 self._merge(ca, {cb})
         return {"id": override_id, "applied": applied}
 
-    def revoke(self, override_id, by, note=None, rejected=False):
-        """Withdraw a decision (or reject a proposal). It stops applying at once: no longer kept
-        apart or forced together, and not used by the next batch run. A merge it already made
-        stays until the next batch run, which decides afresh."""
-        with self.eng.connect() as c:
-            row = c.execute(select(overrides).where(overrides.c.id == override_id)).mappings().first()
-        if row is None:
-            raise KeyError("no decision with that id")
+    def revoke(self, override_id, by, note=None, rejected=False, propose=False):
+        """Withdraw a decision, or reject a proposal. A withdrawn decision stops applying at once:
+        no longer kept apart or forced together, and not used by the next batch run (a merge it
+        made stays until then). With four-eyes (propose), withdrawing an applied decision is
+        itself a proposal; rejecting a proposal is not."""
+        row = self._row(override_id)
         a, b = row["a"], row["b"]
+        if rejected and row["status"] != "proposed":
+            raise ValueError("only a proposal can be rejected; revoke a decision instead")
+        self._lease()
         with self.lock:
             with self.eng.begin() as c:
+                if propose and row["status"] == "applied":
+                    return {"id": override_id, "applied": self._propose(c, a, b, "revoke", by, note)}
                 c.execute(overrides.delete().where(overrides.c.id == override_id))
-                self._log(c, by, "rejected" if rejected else "revoked", a, b,
+                self._log(c, by, "rejected" if rejected else "revoked", a, b or None,
                           detail={"decision": row["decision"], "status": row["status"], "by": row["created_by"]},
                           note=note)
-            for d in (self.must, self.cannot):
-                d[a].discard(b)
-                d[b].discard(a)
+            if row["status"] == "applied":
+                self._forget(a, b)
         return {"id": override_id, "applied": ("rejected" if rejected else "revoked")
                 + (" - a merge it made stays until the next batch run" if row["decision"] == "same"
                    and row["status"] == "applied" else "")}
 
-    def split_out(self, key, by=None, note=None, dry_run=False):
+    def split_out(self, key, by=None, note=None, dry_run=False, propose=False):
         """Take one record out of its customer, now: it becomes a customer of its own, and a
-        "different" against each record it leaves keeps it apart in the next batch run."""
+        "different" against each record it leaves keeps it apart in the next batch run. With
+        four-eyes (propose) it waits for a second steward's approval."""
         i = self._index_of(key)
         if i is None:
             raise KeyError(f"not found: {key}")
@@ -614,39 +700,56 @@ class Matcher:
             raise ValueError("the record is already alone in its customer")
         if dry_run:
             return {"record": key, "preview": True, "from_customer": str(cid),
-                    "applied": f"{key} becomes a new customer; customer {cid} keeps {len(others)} record(s); "
-                               f"{len(others)} \"different\" decision(s) keep them apart in later runs"}
+                    "applied": ("would be proposed for approval; when approved: " if propose else "")
+                    + f"{key} becomes a new customer; customer {cid} keeps {len(others)} record(s); "
+                      f"{len(others)} \"different\" decision(s) keep them apart in later runs"}
+        if propose:
+            self._lease()
+            with self.lock, self.eng.begin() as c:
+                return {"record": key, "applied": self._propose(c, key, "", "split", by, note)}
+        return self._split(key, by, note)
+
+    def _split(self, key, by, note, proposed_by=None):
         self._lease()
         with self.lock:
+            i = self._index_of(key)
+            cid = self._customer(i)
+            others = [self._key(j) for j in self._members(cid) if j != i]
+            if not others:
+                raise ValueError("the record is already alone in its customer")
             new = self.next_customer
             src, _, rid = key.partition(":")
             with self.eng.begin() as c:
                 for o in others:
                     x, y = sorted((key, o))
-                    c.execute(overrides.delete().where(overrides.c.a == x).where(overrides.c.b == y))
+                    c.execute(overrides.delete().where(overrides.c.a == x).where(overrides.c.b == y)
+                              .where(overrides.c.status == "applied"))
                     c.execute(insert(overrides).values(a=x, b=y, decision="different", created_at=db.now(),
-                                                       created_by=by, note=note or f"split {key} out of customer {cid}"))
-                c.execute(insert(realtime_moves).values(source=src, record_id=rid, from_customer=int(cid), to_customer=int(new),
-                                                        reason=f"split out by {by or 'a steward'}",
+                                                       created_by=proposed_by or by,
+                                                       note=note or f"split {key} out of customer {cid}"))
+                c.execute(insert(realtime_moves).values(source=src, record_id=rid, from_customer=int(cid),
+                                                        to_customer=int(new), reason=f"split out by {by or 'a steward'}",
                                                         matched_against_run=self.run_id, created_at=db.now()))
                 self._log(c, by, "split", key, None, customer_id=cid,
-                          detail={"from_customer": int(cid), "to_customer": int(new), "kept_apart_from": len(others)},
-                          note=note)
+                          detail={"from_customer": int(cid), "to_customer": int(new), "kept_apart_from": len(others)}
+                          | ({"proposed_by": proposed_by} if proposed_by else {}), note=note)
             for o in others:
                 self._remember(key, o, "different")
             self._set_customer(i, new)
         return {"record": key, "from_customer": str(cid), "to_customer": str(new),
                 "applied": f"{key} is now customer {new}; customer {cid} keeps {len(others)} record(s)"}
 
-    def merge_customers(self, into, other, by=None, note=None, dry_run=False):
-        """Merge two customers: a "same" between a record of each (so later batch runs keep them
-        together), applied now unless a "different" or a duplicate-free source forbids it."""
+    def merge_customers(self, into, other, by=None, note=None, dry_run=False, propose=False):
+        """Merge customer `other` into `into`: a "same" between a record of each (so later batch
+        runs keep them together), applied now unless a "different" or a duplicate-free source
+        forbids it."""
         a_m, b_m = self._members(int(into)), self._members(int(other))
         if not a_m or not b_m:
             raise KeyError("customer not found")
         if int(into) == int(other):
             raise ValueError("that is the same customer")
-        return self.decide_override(self._key(a_m[0]), self._key(b_m[0]), "same", by, note, dry_run=dry_run)
+        return self.decide_override(self._key(a_m[0]), self._key(b_m[0]), "same", by, note, dry_run=dry_run,
+                                    propose=propose, keep=int(into))
 
     def compare(self, a, b):
         """Any two records: their score and its breakdown, and whether blocking would ever have
@@ -664,15 +767,14 @@ class Matcher:
                 keys, idx = fam[1], fam[2]
                 ka = {kk for kk, ii in zip(keys, idx) if ii == 0}
                 kb = {kk for kk, ii in zip(keys, idx) if ii == 1}
-                common = [("\x1f".join(map(str, kk)), kk) for kk in ka & kb]
+                common = list(ka & kb)
             else:
                 _, tag, arrays, idx = fam
                 vals = {int(r): tuple(str(arr[n]) for arr in arrays) for n, r in enumerate(idx)}
                 both = 0 in vals and 1 in vals and vals[0] == vals[1]
-                common = [("\x1f".join(map(str, tag + vals[0])), vals[0])] if both else []
-            for _, kk in common:
-                h, _ = self._family_hash(fam, kk)
-                size = len(self.index.get(h)) if h is not None else 0
+                common = [vals[0]] if both else []
+            for kk in common:
+                size = len(self.index.get(self._family_hash(fam, kk)))
                 shared.append({"key": label, "records_sharing_it": size, "usable": 2 <= size <= self.max_block})
         out["blocking"] = {"shared_keys": shared, "compared": any(x["usable"] for x in shared),
                            "max_block": self.max_block}
@@ -682,14 +784,20 @@ class Matcher:
         """The index hash of one blocking key (as core.blocking_hashes computes it)."""
         from custmatch.core import _MIX
         if fam[0] == "tuples":
-            return _hash_strings(["\x1f".join(map(str, key))])[0], None
+            return _hash_strings(["\x1f".join(map(str, key))])[0]
         tag = fam[1]
         h = np.uint64(_hash_strings(["\x1f".join(map(str, tag))])[0])
         with np.errstate(over="ignore"):
             for v in key:
                 h = (h * _MIX) ^ np.uint64(_hash_strings([v])[0])
-        return h, None
+        return h
+
+    def _source(self, name):
+        """A source's config; KeyError for one the config does not have."""
+        src = next((s for s in self.cfg["sources"] if s["name"] == name), None)
+        if src is None:
+            raise KeyError(f"unknown source {name!r}")
+        return src
 
     def _id_column(self, source):
-        src = next(s for s in self.cfg["sources"] if s["name"] == source)
-        return src["columns"]["record_id"]
+        return self._source(source)["columns"]["record_id"]

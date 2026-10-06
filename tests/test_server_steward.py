@@ -31,15 +31,8 @@ def svc(tmp_path, monkeypatch, request):
     if getattr(request, "param", None) == "four_eyes":
         monkeypatch.setenv("CUSTMATCH_FOUR_EYES", "on")
     cfg = json.loads((DEMO / "config.json").read_text())
-    url = os.environ.get("CUSTMATCH_STEWARD_DB_URL") or f"sqlite:///{tmp_path / 's.db'}"   # Postgres: a scratch database
-    if url.startswith("postgresql"):
-        from sqlalchemy import text
-        e0 = db.engine_from_env(url, migrate=False)
-        with e0.begin() as c:
-            c.execute(text("DROP SCHEMA public CASCADE"))
-            c.execute(text("CREATE SCHEMA public"))
-        e0.dispose()
-    eng = db.engine_from_env(url)
+    from test_support import fresh_engine
+    eng = fresh_engine(os.environ.get("CUSTMATCH_STEWARD_DB_URL") or f"sqlite:///{tmp_path / 's.db'}")
     for s in cfg["sources"]:
         load_file(eng, cfg, s["name"], DEMO / s["path"], mode="full")
 
@@ -52,16 +45,16 @@ def svc(tmp_path, monkeypatch, request):
     app = create_app(eng, require_keys=True)
     ann = TestClient(app, headers={"Authorization": f"Bearer {auth.create_key(eng, 'ann', 'steward')}"})
     bob = TestClient(app, headers={"Authorization": f"Bearer {auth.create_key(eng, 'bob', 'steward')}"})
-    return {"ann": ann, "bob": bob, "batch": batch, "first": first}
+    return {"ann": ann, "bob": bob, "batch": batch, "first": first, "eng": eng}
 
 
 def _customer_of(client, key):
-    s, _, r = key.partition(":")
-    return client.get(f"/records/{s}/{r}").json()["customer_id"]
+    from test_support import customer_of
+    return customer_of(client, key)
 
 
 def _big(first, n=3):
-    """A customer of at least n records, none from the duplicate-free sources."""
+    """A customer of at least n records."""
     groups = pd.Series(list(first)).groupby(pd.Series(list(first.values())))
     return next(list(g) for _, g in groups if len(g) >= n)
 
@@ -70,10 +63,9 @@ def test_preview_changes_nothing_then_split_out_now_and_kept_apart_later(svc):
     ann, first = svc["ann"], svc["first"]
     recs = _big(first)
     cid = _customer_of(ann, recs[0])
-    s, _, r = recs[0].partition(":")
-    pv = ann.post(f"/records/{s}/{r}/split", json={"dry_run": True}).json()
+    pv = ann.post("/split", json={"record_key": recs[0], "dry_run": True}).json()
     assert pv["preview"] and _customer_of(ann, recs[0]) == cid
-    done = ann.post(f"/records/{s}/{r}/split", json={"note": "different person"}).json()
+    done = ann.post("/split", json={"record_key": recs[0], "note": "different person"}).json()
     new = done["to_customer"]
     assert _customer_of(ann, recs[0]) == new != cid
     cust = ann.get(f"/customers/{cid}").json()
@@ -165,3 +157,128 @@ def test_compare_says_why_two_records_were_never_compared(svc):
     stranger = next(k for k in first if first[k] != first[recs[0]])
     far = ann.get("/compare", params={"a": recs[0], "b": stranger}).json()
     assert "contributions" in same and far["blocking"]["compared"] is False
+
+
+def _pair_of_customers(first):
+    a = next(k for k in first if k.startswith("app:"))
+    b = next(k for k in first if k.startswith("store:") and first[k] != first[a])
+    return a, b
+
+
+def test_merge_keeps_the_customer_named(svc):
+    ann, first = svc["ann"], svc["first"]
+    a, b = _pair_of_customers(first)
+    ca, cb = _customer_of(ann, a), _customer_of(ann, b)
+    keep, other = (cb, ca) if a < b else (ca, cb)        # name the one whose record sorts last
+    ann.post(f"/customers/{keep}/merge", json={"other": int(other)})
+    assert _customer_of(ann, a) == _customer_of(ann, b) == keep
+
+
+@pytest.mark.parametrize("svc", ["four_eyes"], indirect=True)
+def test_four_eyes_covers_merges_splits_and_revokes_and_keeps_applied_decisions(svc):
+    ann, bob, first = svc["ann"], svc["bob"], svc["first"]
+    a, b = _pair_of_customers(first)
+    ca, cb = _customer_of(ann, a), _customer_of(ann, b)
+    # a merge waits
+    assert ann.post(f"/customers/{ca}/merge", json={"other": int(cb)}).json()["applied"].startswith("proposed")
+    assert _customer_of(ann, a) != _customer_of(ann, b)
+    pid = ann.get("/overrides?status=proposed").json()[0]["id"]
+    pv = bob.post(f"/overrides/{pid}/approve", json={"dry_run": True}).json()
+    assert pv["preview"] and _customer_of(ann, a) != _customer_of(ann, b)          # a preview changes nothing
+    bob.post(f"/overrides/{pid}/approve", json={})
+    assert _customer_of(ann, a) == _customer_of(ann, b)
+    applied = ann.get("/overrides?status=applied").json()[0]
+    # a proposal to change it leaves the applied decision in force
+    ann.post("/overrides", json={"a": applied["a"], "b": applied["b"], "decision": "different"})
+    st = {(o["status"], o["decision"]) for o in ann.get("/overrides").json()}
+    assert ("applied", "same") in st and ("proposed", "different") in st
+    # revoking an applied decision is itself a proposal
+    assert ann.delete(f"/overrides/{applied['id']}").json()["applied"].startswith("proposed")
+    assert any(o["status"] == "applied" for o in ann.get("/overrides").json())
+    # a split waits too
+    recs = _big(first, 2)
+    assert ann.post("/split", json={"record_key": recs[0]}).json()["applied"].startswith("proposed")
+    assert _customer_of(ann, recs[0]) == _customer_of(ann, recs[1])
+    sid = next(o["id"] for o in ann.get("/overrides?status=proposed").json() if o["decision"] == "split")
+    bob.post(f"/overrides/{sid}/approve", json={})
+    assert _customer_of(ann, recs[0]) != _customer_of(ann, recs[1])
+
+
+def test_real_time_ids_survive_the_batch_run_and_are_never_reissued(svc):
+    ann, first = svc["ann"], svc["first"]
+    person = {"first_name": "Ottoline", "last_name": "Quaggin", "email": "oq@x.example"}
+    m_key = ann.post("/match", json={"source": "store", "record_id": "rt-1", "write": True, "fields": person}).json()
+    new_id = m_key["customer_id"]
+    assert int(new_id) > max(int(v) for v in first.values())
+    again = svc["batch"]()
+    assert again["store:rt-1"] == new_id, "the batch run moved the real-time customer to another ID"
+    holders = [k for k, v in again.items() if v == new_id]
+    assert holders == ["store:rt-1"], "another customer was given the real-time customer's ID"
+
+
+def test_a_write_after_the_runs_snapshot_stays_pending(svc):
+    from custmatch_server import db
+    from custmatch_server.schema import realtime_records
+    from custmatch_server.worker import _realtime_snapshot
+    from sqlalchemy import select
+    ann, eng = svc["ann"], svc["eng"]
+    ann.post("/match", json={"source": "store", "record_id": "rt-before", "write": True,
+                              "fields": {"first_name": "Ana", "last_name": "Before", "email": "ab@x.example"}})
+    snap, _, _ = _realtime_snapshot(eng)
+    ann.post("/match", json={"source": "store", "record_id": "rt-after", "write": True,
+                              "fields": {"first_name": "Ana", "last_name": "After", "email": "aa@x.example"}})
+    with eng.connect() as c:
+        run = db.current(c)
+    from sqlalchemy import update
+    with eng.begin() as c:                                # what publish(reconcile=snap) does, in isolation
+        for table, upto in snap.items():
+            if upto is not None:
+                c.execute(update(table).where(table.c.reconciled_run.is_(None)).where(table.c.seq <= upto)
+                          .values(reconciled_run=run["id"]))
+        state = dict(c.execute(select(realtime_records.c.record_id, realtime_records.c.reconciled_run)).all())
+    assert state["rt-before"] == run["id"] and state["rt-after"] is None
+
+
+def test_a_matcher_that_missed_another_process_s_writes_is_rebuilt(svc):
+    from custmatch_server import db
+    from custmatch_server.matcher import Matcher, StaleMatcher
+    ann, eng = svc["ann"], svc["eng"]
+    with eng.connect() as c:
+        run = db.current(c)
+    other = Matcher(eng, run, holder="another-process")                # a second API process
+    ann.post("/match", json={"source": "store", "record_id": "rt-x", "write": True,
+                              "fields": {"first_name": "Xan", "last_name": "Writer", "email": "xw@x.example"}})
+    from custmatch_server.schema import leases
+    with eng.begin() as c:                                               # the API's lease runs out
+        c.execute(leases.update().values(expires_at=db.now()))
+    with pytest.raises(StaleMatcher):
+        other.match("store", "rt-y", {"first_name": "Yan"}, write=True)
+    # through the API the rebuild is automatic: a write after another process wrote succeeds
+    assert ann.post("/match", json={"source": "store", "record_id": "rt-z", "write": True,
+                                     "fields": {"first_name": "Zed"}}).status_code == 200
+
+
+def test_trusted_ids_join_records_that_arrived_in_real_time(tmp_path, monkeypatch):
+    sys.path.insert(0, str(ROOT / "server"))
+    from custmatch_server import db
+    from custmatch_server.loader import load_file
+    from custmatch_server.matcher import Matcher
+    from custmatch_server.worker import run_batch
+    cfg = json.loads((DEMO / "config.json").read_text())
+    for s in cfg["sources"]:
+        d = pd.read_csv(DEMO / s["path"], dtype=str, keep_default_na=False)
+        if s["name"] == "store":
+            d["loyalty"] = ""
+            s["columns"]["loyalty"] = "loyalty"
+        d.to_csv(tmp_path / s["path"], index=False)
+    cfg["trusted_ids"] = ["loyalty"]
+    (tmp_path / "config.json").write_text(json.dumps(cfg))
+    eng = db.engine_from_env(f"sqlite:///{tmp_path / 't.db'}")
+    for s in cfg["sources"]:
+        load_file(eng, cfg, s["name"], tmp_path / s["path"], mode="full")
+    run_batch(eng, tmp_path / "config.json", DEMO / "labels.csv", tmp_path / "data", log=lambda *_: None)
+    with eng.connect() as c:
+        m = Matcher(eng, db.current(c), holder="t")
+    one = m.match("store", "loyal-1", {"first_name": "Ann", "last_name": "Xu", "loyalty": "L-77"}, write=True)
+    two = m.match("store", "loyal-2", {"first_name": "Bea", "last_name": "Yo", "loyalty": "L-77"}, write=True)
+    assert one["customer_id"] == two["customer_id"]

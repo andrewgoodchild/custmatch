@@ -25,6 +25,23 @@ def now():
     return datetime.now(timezone.utc)
 
 
+def as_json(v):
+    """A JSON column's value: Postgres returns the object, SQLite the string."""
+    return json.loads(v) if isinstance(v, str) else v
+
+
+def as_list(v):
+    """A config value that may be one path or a list of them, as a list."""
+    return [v] if isinstance(v, str) else list(v or [])
+
+
+def holder_name():
+    """A lease holder's name: one per process (host, pid and a random suffix)."""
+    import socket
+    import uuid
+    return f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
+
+
 def engine_from_env(url=None, migrate=True):
     url = url or os.environ.get("CUSTMATCH_DB_URL", "sqlite:///custmatch.db")
     kw = {"connect_args": {"timeout": 30}} if url.startswith("sqlite") else {}
@@ -111,13 +128,14 @@ def _int(s):
     return pd.to_numeric(s.replace("", None), errors="coerce").astype("Int64")
 
 
-def publish(eng, run_id, result_dir, summary, input_load_id):
-    """Load a finished custmatch run's outputs and make it current, in one transaction."""
+def publish(eng, run_id, result_dir, summary, input_load_id, reconcile=None):
+    """Load a finished custmatch run's outputs and make it current, in one transaction.
+    reconcile: {table: the highest seq the run saw} - the real-time rows the run included are
+    marked reconciled in the same transaction (rows written while it ran stay pending)."""
     out = Path(result_dir)
-    cl = pd.read_csv(out / "clusters.csv", dtype=str, keep_default_na=False)
-    gold = pd.read_csv(out / "golden_records.csv", dtype=str, keep_default_na=False)
-    lk = pd.read_csv(out / "links.csv", dtype=str, keep_default_na=False)
-    hist = pd.read_csv(out / "history.csv", dtype=str, keep_default_na=False) if (out / "history.csv").exists() \
+    csv = lambda path: pd.read_csv(path, dtype=str, keep_default_na=False)  # noqa: E731
+    cl, gold, lk = csv(out / "clusters.csv"), csv(out / "golden_records.csv"), csv(out / "links.csv")
+    hist = csv(out / "history.csv") if (out / "history.csv").exists() \
         else pd.DataFrame(columns=["time", "event", "customer_id", "other_customer_ids", "records", "detail"])
     with eng.begin() as c:
         lock(c, 424242)
@@ -125,7 +143,7 @@ def publish(eng, run_id, result_dir, summary, input_load_id):
         # history.csv is cumulative (the previous run's history plus this run's events): only the
         # rows this run added are its events
         if prev is not None and (Path(prev["artifact_uri"]) / "history.csv").exists():
-            n_before = len(pd.read_csv(Path(prev["artifact_uri"]) / "history.csv", dtype=str, keep_default_na=False))
+            n_before = len(csv(Path(prev["artifact_uri"]) / "history.csv"))
             hist = hist.iloc[n_before:]
         created = {}
         if prev is not None:                                   # a customer carried over keeps its first run
@@ -184,6 +202,10 @@ def publish(eng, run_id, result_dir, summary, input_load_id):
             c.execute(insert(current_run).values(id=1, run_id=run_id))
         else:
             c.execute(update(current_run).where(current_run.c.id == 1).values(run_id=run_id))
+        for table, upto in (reconcile or {}).items():
+            if upto is not None:
+                c.execute(update(table).where(table.c.reconciled_run.is_(None)).where(table.c.seq <= upto)
+                          .values(reconciled_run=run_id))
         retired = _retire_old(c)
     return len(cl), retired
 
@@ -223,8 +245,10 @@ def release_lease(eng, name, holder):
                   .values(expires_at=now() - timedelta(seconds=1)))
 
 
-def take_lease(eng, name, holder, seconds=60):
-    """True if `holder` now holds the lease: it was free, expired, or already this holder's."""
+def take_lease(eng, name, holder, seconds=60, report=False):
+    """True if `holder` now holds the lease: it was free, expired, or already this holder's.
+    report=True returns (taken, held_throughout): held_throughout is False when the lease was
+    free, expired or someone else's - another process may have written meanwhile."""
     t = now()
     with eng.begin() as c:
         lock(c, 424243)
@@ -233,11 +257,12 @@ def take_lease(eng, name, holder, seconds=60):
         if expires is not None and expires.tzinfo is None:
             expires = expires.replace(tzinfo=timezone.utc)          # SQLite drops the time zone
         if row and row["holder"] != holder and expires > t:
-            return False
+            return (False, False) if report else False
+        held = bool(row) and row["holder"] == holder and expires > t
         values = {"holder": holder, "expires_at": t + timedelta(seconds=seconds)}
         if row:
             c.execute(update(leases).where(leases.c.name == name).values(**values))
         else:
             c.execute(insert(leases).values(name=name, **values))
-    return True
+    return (True, held) if report else True
 

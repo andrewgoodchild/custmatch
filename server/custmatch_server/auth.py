@@ -22,6 +22,7 @@ from .schema import api_keys
 
 ROLES = ("read", "match", "steward", "admin")
 CACHE_SECONDS = 30          # a revoked key stops working within this long
+CACHE_SIZE = 10_000
 
 
 def _hash(key):
@@ -54,24 +55,30 @@ def list_keys(eng):
 
 
 class Keys:
-    """Checks a request's key, with a short cache so a lookup is not a query every time."""
+    """Checks a request's key, with a short, bounded cache so a lookup is not a query every time
+    (an LRU of CACHE_SIZE: random tokens from unauthenticated callers cannot grow it without end)."""
 
     def __init__(self, eng):
-        self.eng, self.cache = eng, {}
+        from collections import OrderedDict
+        self.eng, self.cache = eng, OrderedDict()
 
     def identify(self, key):
         """(name, role) for a live key, or None."""
-        if not key:
+        if not key or len(key) > 200:
             return None
         h = _hash(key)
         hit = self.cache.get(h)
         if hit and time.monotonic() - hit[1] < CACHE_SECONDS:
+            self.cache.move_to_end(h)
             return hit[0]
         with self.eng.connect() as c:
             row = c.execute(select(api_keys.c.name, api_keys.c.role).where(api_keys.c.key_hash == h)
                             .where(api_keys.c.revoked_at.is_(None))).first()
         who = (row[0], row[1]) if row else None
         self.cache[h] = (who, time.monotonic())
+        self.cache.move_to_end(h)
+        while len(self.cache) > CACHE_SIZE:
+            self.cache.popitem(last=False)
         return who
 
 

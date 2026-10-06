@@ -21,7 +21,9 @@ it; change it there first, then here.
   realtime_moves    records split out of their customer since the batch run, until a run reconciles them
   api_keys          API keys: a name, a role (read < match < steward < admin), the key's sha256 hash
   overrides         stewards' decisions: two records are the same person, or different people
-                    (record keys source:record_id, a < b; a newer decision on a pair replaces it)
+                    (record keys source:record_id, a sorted before b); at most one applied and one
+                    proposed (four-eyes) per pair; proposals may also revoke a decision or split a
+                    record out (a = the record, b = "")
   realtime_merges   customers the real-time matcher merged since the batch run (a record linking
                     two customers strongly, or a steward's "same"), in order, until a run reconciles them
 

@@ -23,7 +23,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import psutil
-from sqlalchemy import text
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server"))
@@ -39,6 +38,7 @@ from custmatch_server.api import create_app  # noqa: E402
 from custmatch_server.loader import load_file  # noqa: E402
 from custmatch_server.matcher import Matcher  # noqa: E402
 from custmatch_server.worker import run_batch  # noqa: E402
+from test_support import fresh_engine  # noqa: E402
 
 OUT = ROOT / "results/server_scale.json"
 HELD = 300
@@ -93,12 +93,7 @@ def main():
     ap.add_argument("--copies", type=int, default=5)
     a = ap.parse_args()
     url = os.environ["CUSTMATCH_DB_URL"]
-    eng0 = db.engine_from_env(url, migrate=False)
-    with eng0.begin() as c:
-        c.execute(text("DROP SCHEMA public CASCADE"))
-        c.execute(text("CREATE SCHEMA public"))
-    eng0.dispose()
-    eng = db.engine_from_env(url)
+    eng = fresh_engine(url)
     tmp = Path(tempfile.mkdtemp())
     res = {"copies": a.copies}
     log = lambda *_: None  # noqa: E731

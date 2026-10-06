@@ -62,7 +62,7 @@ def checks(eng):
     if cur is None:
         add("run", "fail", "no published run: load records and run a batch")
     elif latest["status"] == "failed":
-        add("run", "fail", f"run {latest['id']} failed: {latest['error']}")
+        add("run", "fail", f"run {latest['id']} failed: {str(latest['error'])[:200]}")
     elif latest["status"] == "running" and _aware(latest["created_at"]) < now - timedelta(hours=6):
         add("run", "warn", f"run {latest['id']} has been running for over six hours")
     else:
@@ -73,7 +73,7 @@ def checks(eng):
             f"the current run is {age.total_seconds() / 3600:.1f} hours old (limit {max_age.total_seconds() / 3600:g})")
     # customers: a sharp change since the previous run
     if len(published) == 2:
-        s_new, s_old = (json.loads(r["summary"]) if isinstance(r["summary"], str) else r["summary"] for r in published)
+        s_new, s_old = (db.as_json(r["summary"]) for r in published)
         a, b = s_old.get("customers"), s_new.get("customers")
         if a and b is not None:
             change = 100 * (b - a) / a

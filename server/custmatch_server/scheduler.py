@@ -17,12 +17,9 @@ the inbox, run a batch, check - and exits with the checks' status (0 ok, 1 warn,
 external scheduler (cron, a Kubernetes CronJob, Airflow) instead of this loop.
 """
 import json
-import os
 import re
 import shutil
-import socket
 import time
-import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -39,20 +36,23 @@ class Scheduler:
         self.eng, self.config_path, self.labels_path = eng, Path(config_path), Path(labels_path)
         self.inbox, self.data_dir, self.log = Path(inbox), Path(data_dir), log
         self.batch_at = sorted(batch_at)
-        self.holder = f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
+        self.holder = db.holder_name()
         self.sizes = {}                                   # file -> size at the last poll
         self.last_batch_day = {}                          # "HH:MM" -> the date it last ran
         self.cfg = json.loads(self.config_path.read_text())
 
     # ---------------------------------------------------------------- the inbox
-    def ready_files(self):
-        """Inbox files with a recognised name whose size has not changed since the last poll."""
+    def _named_files(self):
+        """Inbox files with a recognised name, oldest first."""
         if not self.inbox.exists():
             return []
+        return [f for f in sorted(self.inbox.iterdir(), key=lambda p: p.stat().st_mtime)
+                if f.is_file() and NAME.match(f.name)]
+
+    def ready_files(self):
+        """Inbox files with a recognised name whose size has not changed since the last poll."""
         out, sizes = [], {}
-        for f in sorted(self.inbox.iterdir(), key=lambda p: p.stat().st_mtime):
-            if not f.is_file() or not NAME.match(f.name):
-                continue
+        for f in self._named_files():
             sizes[f] = f.stat().st_size
             if self.sizes.get(f) == sizes[f]:
                 out.append(f)
@@ -60,9 +60,7 @@ class Scheduler:
         return out
 
     def load_inbox(self, wait_for_stable=True):
-        files = self.ready_files() if wait_for_stable else [
-            f for f in sorted(self.inbox.iterdir(), key=lambda p: p.stat().st_mtime)
-            if f.is_file() and NAME.match(f.name)] if self.inbox.exists() else []
+        files = self.ready_files() if wait_for_stable else self._named_files()
         loaded = []
         for f in files:
             m = NAME.match(f.name)
@@ -74,7 +72,7 @@ class Scheduler:
             except Exception as e:  # noqa: BLE001 - a bad file must not stop the scheduler
                 dest = self.inbox / "failed"
                 self.log(f"failed to load {f.name}: {type(e).__name__}: {e}")
-                health.alert([{"check": "loads", "status": "fail", "detail": f"{f.name}: {type(e).__name__}: {e}"}],
+                health.alert([{"check": "loads", "status": "fail", "detail": f"{f.name}: {type(e).__name__}: {str(e)[:200]}"}],
                              "custmatch: a load failed")
             dest.mkdir(exist_ok=True)
             stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")

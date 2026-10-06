@@ -39,15 +39,8 @@ def service(tmp_path_factory):
     cfg |= {"trusted_ids": ["loyalty"], "unique_sources": ["web"], "twin_guard": True}
     (tmp / "config.json").write_text(json.dumps(cfg))
     (tmp / "labels.csv").write_bytes((DEMO / "labels.csv").read_bytes())
-    url = os.environ.get("CUSTMATCH_RULES_DB_URL") or f"sqlite:///{tmp / 'rules.db'}"   # Postgres: a scratch database
-    if url.startswith("postgresql"):
-        from sqlalchemy import text
-        e0 = db.engine_from_env(url, migrate=False)
-        with e0.begin() as c:
-            c.execute(text("DROP SCHEMA public CASCADE"))
-            c.execute(text("CREATE SCHEMA public"))
-        e0.dispose()
-    eng = db.engine_from_env(url)
+    from test_support import fresh_engine
+    eng = fresh_engine(os.environ.get("CUSTMATCH_RULES_DB_URL") or f"sqlite:///{tmp / 'rules.db'}")
     for s in cfg["sources"]:
         load_file(eng, cfg, s["name"], tmp / s["path"], mode="full")
 
@@ -65,8 +58,8 @@ def service(tmp_path_factory):
 
 
 def _customer(client, key):
-    source, _, rid = key.partition(":")
-    return client.get(f"/records/{source}/{rid}").json()["customer_id"]
+    from test_support import customer_of
+    return customer_of(client, key)
 
 
 def _two_customers(first, source_a="app", source_b="store", skip=0):

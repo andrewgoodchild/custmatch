@@ -31,9 +31,20 @@ warning above applies to it). Protect both as you would the source systems.
 - **Every API route but `/health` needs an API key** (`custmatch-server key create NAME --role
   ROLE`); keys are stored as SHA-256 hashes and shown once. A `read` key sees personal data:
   give out the least role that does the job.
-- **`CUSTMATCH_AUTH=off` turns authentication off** - for a local trial only. The server logs a
-  warning when it is off.
-- **The server speaks plain HTTP.** Put it behind a TLS-terminating proxy or load balancer.
+- **`CUSTMATCH_AUTH=off` turns authentication off** - for a local trial only: the server then
+  refuses to listen on anything but 127.0.0.1, refuses four-eyes approval (nobody is identified),
+  and logs a warning.
+- **The server speaks plain HTTP.** Put it behind a TLS-terminating proxy or load balancer. The
+  Compose file publishes the API on 127.0.0.1 only; set `CUSTMATCH_DB_PASSWORD`.
+- **The run's model is a pickle.** The API loads it only from inside `CUSTMATCH_DATA_DIR`, and
+  Compose mounts that read-only into the API; protect write access to it like code.
+- **Four-eyes (`CUSTMATCH_FOUR_EYES=on`)** covers every steward action that changes customers:
+  decisions, merges, splits and revocations wait for a different, named steward.
+- Limits on every list endpoint are capped; the dashboard is served with a content security policy
+  (its script allowed by hash), `X-Frame-Options: DENY` and `nosniff`; responses are `no-store`;
+  decision exports are safe to open in a spreadsheet (formula-like cells are prefixed).
+- The image runs as a non-root user and needs no network at run time (name lists are fetched,
+  checksum-verified, at build).
 - `server/sql/roles.sql` sketches least-privilege database roles for Postgres.
 - Erasure (`custmatch forget`) works on the library's files; the service does not yet erase a
   person from its database, retained runs and audit log in one operation (on the roadmap).

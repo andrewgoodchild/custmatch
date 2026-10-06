@@ -22,7 +22,6 @@
   nav button { background: none; border: 0; padding: 6px 10px; color: var(--muted); cursor: pointer;
                font: inherit; border-radius: 6px; }
   nav button.on { color: var(--ink); background: var(--bg); font-weight: 600; }
-  #who { margin-left: auto; color: var(--muted); font-size: 13px; }
   main { max-width: 1100px; margin: 0 auto; padding: 16px; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
   .muted { color: var(--muted); }
@@ -51,7 +50,7 @@
   .pill.apart { color: var(--diff); border-color: var(--diff); }
   .msg { padding: 8px 12px; border-radius: 8px; margin-bottom: 12px; border: 1px solid var(--line); }
   .msg.err { color: var(--diff); border-color: var(--diff); }
-  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .stats { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
   .stat b { display: block; font-size: 22px; }
   a { color: var(--accent); cursor: pointer; }
   .hidden { display: none; }
@@ -64,7 +63,6 @@
   .wf-bar.up { background: var(--same); } .wf-bar.down { background: var(--diff); } .wf-bar.base { background: var(--muted); }
   .wf-th { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--warn); }
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; word-break: normal; }
-  .bars div.bar { height: 12px; background: var(--accent); border-radius: 2px; }
   select, input[type=number] { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px;
                                background: var(--panel); color: var(--ink); }
   svg text { fill: var(--ink); font-size: 11px; }
@@ -86,7 +84,6 @@
   .info-box h5 { margin: 8px 0 2px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
   .info-box h5:first-child { margin-top: 0; }
   .info-box p { margin: 0 0 4px; }
-  .stats { position: relative; }
   .stats > button.info { position: absolute; top: 12px; right: 12px; }
   .subnav { display: inline-flex; gap: 2px; padding: 3px; margin-bottom: 12px; border: 1px solid var(--line);
             border-radius: 9px; background: var(--panel); }
@@ -105,7 +102,6 @@
     <button data-view="review">Review</button>
     <button data-view="decisions">Decisions</button>
   </nav>
-  <span id="who"></span>
 </header>
 <main>
   <div id="msg"></div>
@@ -212,6 +208,7 @@
 
 <script>
 const $ = (s) => document.querySelector(s);
+const seg = (v) => encodeURIComponent(String(v));   // every path segment built from data
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 let key = null;
 try { key = sessionStorage.getItem("custmatch-key"); } catch (e) {}
@@ -226,6 +223,9 @@ async function api(path, body, method) {
   if (!r.ok) throw new Error(data.detail || r.statusText);
   return data;
 }
+const fail = (e) => { if (e.message !== "401") say(e.message, true); };   // 401 already shows the login
+const when = (t) => String(t ?? "").slice(0, 16).replace("T", " ");
+const statusColor = (st) => `var(--${st === "ok" ? "same" : st === "warn" ? "warn" : "diff"})`;
 function say(text, err) { $("#msg").innerHTML = text ? `<div class="msg ${err ? "err" : ""}">${esc(text)}</div>` : ""; }
 function showLogin(text) {
   key = null; try { sessionStorage.removeItem("custmatch-key"); } catch (e) {}
@@ -434,9 +434,9 @@ async function previewThen(target, path, body, label, done) {
     $(target).querySelector("[data-cancel]").onclick = () => { $(target).innerHTML = ""; };
     $(target).querySelector("[data-go]").onclick = async () => {
       try { const r = await api(path, body); say(r.applied); $(target).innerHTML = ""; done && done(r); }
-      catch (e) { if (e.message !== "401") say(e.message, true); }
+      catch (e) { fail(e); }
     };
-  } catch (e) { if (e.message !== "401") say(e.message, true); }
+  } catch (e) { fail(e); }
 }
 const note = () => ($("#r-note")?.value || "").trim() || null;
 let sources = [];
@@ -473,7 +473,7 @@ async function loadReview() {
     const r = await api(reviewQuery($("#r-bulk").checked ? 50 : 20));
     queue = r.pairs; reviewTotal = r.remaining; held = r.held_by_others || 0;
     $("#r-bulk").checked ? renderBulk() : renderReview(r.remaining);
-  } catch (e) { if (e.message !== "401") say(e.message, true); }
+  } catch (e) { fail(e); }
 }
 const heldNote = () => held ? ` <span class="muted">(${held} more held by other stewards)</span>` : "";
 function renderReview(remaining) {
@@ -543,9 +543,10 @@ async function decide(decision) {
     const r = await api("/overrides", {a: p.a, b: p.b, decision, note: note()});
     say(`${decision === "same" ? "Same person" : "Different people"}: ${r.applied}`);
     loadReview();
-  } catch (e) { if (e.message !== "401") say(e.message, true); }
+  } catch (e) { fail(e); }
 }
 document.addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;           // Cmd-S saves the page; it does not decide
   if ($("#review").classList.contains("hidden") || ["INPUT", "SELECT"].includes(e.target.tagName) || $("#r-bulk").checked) return;
   if (e.key === "s") decide("same");
   else if (e.key === "d") decide("different");
@@ -564,13 +565,13 @@ $("#find-form").onsubmit = async (e) => {
       : `<p class="muted">No records found.</p>`;
     $("#results").querySelectorAll("a[data-c]").forEach((a) => a.onclick = () => loadCustomer(a.dataset.c));
     if (rows.length && new Set(rows.map((r) => r.customer_id)).size === 1) loadCustomer(rows[0].customer_id);   // one customer: open it
-  } catch (e) { if (e.message !== "401") say(e.message, true); }
+  } catch (e) { fail(e); }
 };
 let picked = [];
 async function loadCustomer(id) {
   try {
-    const [c, ev, lin, aud] = await Promise.all([api(`/customers/${id}?fields=true`), api(`/customers/${id}/events`),
-      api(`/customers/${id}/lineage`).catch(() => ({fields: []})), api(`/customers/${id}/audit`).catch(() => [])]);
+    const [c, ev, lin, aud] = await Promise.all([api(`/customers/${seg(id)}?fields=true`), api(`/customers/${seg(id)}/events`),
+      api(`/customers/${seg(id)}/lineage`).catch(() => ({fields: []})), api(`/customers/${seg(id)}/audit`).catch(() => [])]);
     if (c.merged_into) { say(`Customer ${id} was merged into ${c.merged_into} since the batch run.`); return loadCustomer(c.merged_into); }
     picked = [];
     const all = [...c.records, ...c.provisional_records];
@@ -616,11 +617,11 @@ async function loadCustomer(id) {
             <td class="num">${h.records} record(s)</td></tr>`).join("")}</table>` : ""}
         <h3>History${info("history")}</h3>
         ${ev.length ? `<table><tr><th>When</th><th>Event</th><th>Detail</th></tr>${ev.map((x) =>
-          `<tr><td>${esc(String(x.at).slice(0, 16).replace("T", " "))}</td><td>${esc(x.event)} ${esc(x.other_customer_ids || "")}</td><td>${esc(x.detail)}</td></tr>`).join("")}</table>`
+          `<tr><td>${esc(when(x.at))}</td><td>${esc(x.event)} ${esc(x.other_customer_ids || "")}</td><td>${esc(x.detail)}</td></tr>`).join("")}</table>`
           : `<p class="muted">No events.</p>`}
         <h3>Steward actions${info("audit")}</h3>
         ${aud.length ? `<table><tr><th>When</th><th>Who</th><th>Action</th><th>Records</th><th>Note</th></tr>${aud.map((x) =>
-          `<tr><td>${esc(String(x.at).slice(0, 16).replace("T", " "))}</td><td>${esc(x.actor)}</td>
+          `<tr><td>${esc(when(x.at))}</td><td>${esc(x.actor)}</td>
             <td>${esc(x.action)}${x.detail?.decision ? ": " + esc(x.detail.decision) : ""}${x.detail?.field ? ": " + esc(x.detail.field) + " = " + esc(x.detail.value) : ""}</td>
             <td>${esc(x.a || "")}${x.b ? "<br>" + esc(x.b) : ""}</td><td>${esc(x.note || "")}</td></tr>`).join("")}</table>`
           : `<p class="muted">No steward has acted on this customer.</p>`}
@@ -630,25 +631,23 @@ async function loadCustomer(id) {
     $("#customer").scrollIntoView({behavior: "smooth", block: "start"});
     const reload = () => loadCustomer(id);
     $("#customer").querySelectorAll("[data-lin]").forEach((a) => a.onclick = () =>
-      $(`#customer [data-lin-row="${a.dataset.lin}"]`).classList.toggle("hidden"));
+      $(`#customer [data-lin-row="${CSS.escape(a.dataset.lin)}"]`).classList.toggle("hidden"));
     $("#customer").querySelectorAll("[data-pin]").forEach((b) => b.onclick = async () => {
       try { const r = await api("/pins", {...JSON.parse(b.dataset.pin), note: note()}); say(`Pinned ${r.pinned} = ${r.value}`); reload(); }
-      catch (e) { if (e.message !== "401") say(e.message, true); }
+      catch (e) { fail(e); }
     });
     $("#customer").querySelectorAll("[data-unpin]").forEach((b) => b.onclick = async () => {
-      try { await api(`/pins/${b.dataset.unpin}`, null, "DELETE"); say("Unpinned"); reload(); }
-      catch (e) { if (e.message !== "401") say(e.message, true); }
+      try { await api(`/pins/${seg(b.dataset.unpin)}`, null, "DELETE"); say("Unpinned"); reload(); }
+      catch (e) { fail(e); }
     });
-    $("#customer").querySelectorAll("[data-split]").forEach((b) => b.onclick = () => {
-      const [src, ...rest] = b.dataset.split.split(":");
-      previewThen(`#customer [data-split-confirm="${b.dataset.split}"]`, `/records/${src}/${rest.join(":")}/split`, {note: note()},
-                  "Split it out", (r) => r.to_customer ? loadCustomer(r.from_customer) : reload());
-    });
+    $("#customer").querySelectorAll("[data-split]").forEach((b) => b.onclick = () =>
+      previewThen(`#customer [data-split-confirm="${CSS.escape(b.dataset.split)}"]`, "/split", {record_key: b.dataset.split, note: note()},
+                  "Split it out", (r) => r.to_customer ? loadCustomer(r.from_customer) : reload()));
     $("#customer").querySelectorAll("tr[data-c]").forEach((tr) => tr.onclick = () => loadCustomer(tr.dataset.c));
     $("#m-go").onclick = () => {
       const other = +$("#m-other").value;
-      if (!other) return say("Enter the other customer's number.", true);
-      previewThen("#m-confirm", `/customers/${id}/merge`, {other, note: note()}, "Merge", reload);
+      if ($("#m-other").value.trim() === "") return say("Enter the other customer's number.", true);
+      previewThen("#m-confirm", `/customers/${seg(id)}/merge`, {other, note: note()}, "Merge", reload);
     };
     $("#customer").querySelectorAll("input[data-k]").forEach((box) => box.onchange = () => {
       picked = [...$("#customer").querySelectorAll("input[data-k]:checked")].map((b) => b.dataset.k);
@@ -657,7 +656,7 @@ async function loadCustomer(id) {
     $("#b-split").onclick = () => previewThen("#pair-confirm", "/overrides", {a: picked[0], b: picked[1], decision: "different", note: note()},
                                               "Record: different people", reload);
     $("#b-compare").onclick = () => { showSub("compare"); $("#cmp-a").value = picked[0]; $("#cmp-b").value = picked[1]; $("#cmp-form").requestSubmit(); };
-  } catch (e) { if (e.message !== "401") say(e.message, true); }
+  } catch (e) { fail(e); }
 }
 
 // ------------------------------------------------------------------ find possible matches, compare
@@ -675,7 +674,7 @@ $("#pm-form").onsubmit = async (e) => {
       ${r.rules?.length ? `<p class="muted">${r.rules.map(esc).join("; ")}</p>` : ""}
       <p class="muted">Nothing was saved: this only asks who the person might be.</p>`;
     $("#pm-out").querySelectorAll("a[data-c]").forEach((a) => a.onclick = () => loadCustomer(a.dataset.c));
-  } catch (err) { if (err.message !== "401") say(err.message, true); }
+  } catch (err) { fail(err); }
 };
 $("#cmp-form").onsubmit = async (e) => {
   e.preventDefault();
@@ -697,7 +696,7 @@ $("#cmp-form").onsubmit = async (e) => {
       <div id="cmp-confirm"></div>${waterfall(r)}</div>`;
     $("#cmp-out").querySelectorAll("[data-d]").forEach((btn) => btn.onclick = () =>
       previewThen("#cmp-confirm", "/overrides", {a, b, decision: btn.dataset.d, note: note()}, "Record the decision"));
-  } catch (err) { if (err.message !== "401") say(err.message, true); }
+  } catch (err) { fail(err); }
 };
 
 // ------------------------------------------------------------------ decisions and steward activity
@@ -714,7 +713,7 @@ async function loadDecisions() {
       ${days.length ? `<div style="display:flex;align-items:flex-end;gap:3px;height:60px;margin-top:12px">${days.map(([d, n]) =>
         `<div title="${esc(d)}: ${n}" style="flex:1;max-width:24px;background:var(--accent);height:${Math.max(4, 60 * n / top)}px;border-radius:2px"></div>`).join("")}</div>
         <p class="muted">Decisions per day.</p>` : ""}`;
-  } catch (e) { if (e.message !== "401") say(e.message, true); }
+  } catch (e) { fail(e); }
   loadDecisionList();
 }
 function decisionQuery() {
@@ -739,21 +738,21 @@ async function loadDecisionList() {
       <tr><th>Records</th><th>Decision</th><th>Status</th><th>By</th><th>Note</th><th></th></tr>
       ${rows.slice(0, 300).map((o) => `<tr><td>${esc(o.a)}<br>${esc(o.b)}</td><td>${esc(o.decision)}</td>
         <td>${o.status === "proposed" ? '<span class="pill">awaiting approval</span>' : "applied" + (o.approved_by ? `<br><span class="muted">approved by ${esc(o.approved_by)}</span>` : "")}</td>
-        <td>${esc(o.created_by)}<br><span class="muted">${esc(String(o.created_at).slice(0, 16).replace("T", " "))}</span></td><td>${esc(o.note || "")}</td>
+        <td>${esc(o.created_by)}<br><span class="muted">${esc(when(o.created_at))}</span></td><td>${esc(o.note || "")}</td>
         <td style="white-space:nowrap">${o.status === "proposed" ? `<button class="act small same" data-approve="${o.id}">Approve</button>
           <button class="act small diff" data-reject="${o.id}">Reject</button>` : `<button class="act small" data-revoke="${o.id}">Revoke</button>`}
           <button class="act small" data-cmp='${esc(JSON.stringify([o.a, o.b]))}'>Compare</button></td></tr>`).join("")}</table>`
       : '<p class="muted">No decisions match.</p>';
     const act = (sel, fn) => $("#d-list").querySelectorAll(sel).forEach((b) => b.onclick = async () => {
-      try { const r = await fn(b); say(r.applied); loadDecisions(); } catch (e) { if (e.message !== "401") say(e.message, true); }
+      try { const r = await fn(b); say(r.applied); loadDecisions(); } catch (e) { fail(e); }
     });
-    act("[data-approve]", (b) => api(`/overrides/${b.dataset.approve}/approve`, {note: null}));
-    act("[data-reject]", (b) => api(`/overrides/${b.dataset.reject}/reject`, {note: null}));
-    act("[data-revoke]", (b) => api(`/overrides/${b.dataset.revoke}`, null, "DELETE"));
+    act("[data-approve]", (b) => api(`/overrides/${seg(b.dataset.approve)}/approve`, {note: null}));
+    act("[data-reject]", (b) => api(`/overrides/${seg(b.dataset.reject)}/reject`, {note: null}));
+    act("[data-revoke]", (b) => api(`/overrides/${seg(b.dataset.revoke)}`, null, "DELETE"));
     $("#d-list").querySelectorAll("[data-cmp]").forEach((b) => b.onclick = () => {
       const [x, y] = JSON.parse(b.dataset.cmp); show("find"); showSub("compare"); $("#cmp-a").value = x; $("#cmp-b").value = y; $("#cmp-form").requestSubmit();
     });
-  } catch (e) { if (e.message !== "401") say(e.message, true); }
+  } catch (e) { fail(e); }
 }
 
 // ------------------------------------------------------------------ overview
@@ -771,24 +770,24 @@ async function loadOverview() {
         <div class="stat"><span class="muted">Decisions</span><b>${ov.length}</b><span class="muted">${same} same, ${ov.length - same} different;
           ${(s.labels_from_decisions ?? 0)} trained the current model</span></div>
       </div>
-      <div class="panel"><h3 style="margin-top:0">Health: <span style="color:var(--${st.status === "ok" ? "same" : st.status === "warn" ? "warn" : "diff"})">${esc(st.status)}</span>${info("health")}</h3>
-        <table>${st.checks.map((c) => `<tr><td style="width:90px;color:var(--${c.status === "ok" ? "same" : c.status === "warn" ? "warn" : "diff"})">${esc(c.status)}</td>
+      <div class="panel"><h3 style="margin-top:0">Health: <span style="color:${statusColor(st.status)}">${esc(st.status)}</span>${info("health")}</h3>
+        <table>${st.checks.map((c) => `<tr><td style="width:90px;color:${statusColor(c.status)}">${esc(c.status)}</td>
           <td style="width:110px">${esc(c.check)}</td><td>${esc(c.detail)}</td></tr>`).join("")}</table></div>
       <div class="panel"><h3 style="margin-top:0">Current run ${esc(run.id)}${info("current_run")}</h3>
-        <div class="muted">Published ${esc(String(run.published_at).slice(0, 16).replace("T", " "))}, from loads up to ${esc(run.input_load_id)};
+        <div class="muted">Published ${esc(when(run.published_at))}, from loads up to ${esc(run.input_load_id)};
           threshold ${esc(s.threshold)}</div>
         ${(s.warnings || []).map((w) => `<div class="msg">${esc(w)}</div>`).join("")}</div>
       <div class="panel"><h3 style="margin-top:0">Loads${info("loads")}</h3><table>
         <tr><th>#</th><th>Source</th><th>Mode</th><th>When</th><th>In / new / changed / deleted</th></tr>
         ${loads.slice(-15).reverse().map((l) => `<tr><td>${l.id}</td><td>${esc(l.source)}</td><td>${esc(l.mode)}</td>
-          <td>${esc(String(l.started_at).slice(0, 16).replace("T", " "))}</td><td>${l.rows_in} / ${l.inserted} / ${l.updated} / ${l.deleted}</td></tr>`).join("")}
+          <td>${esc(when(l.started_at))}</td><td>${l.rows_in} / ${l.inserted} / ${l.updated} / ${l.deleted}</td></tr>`).join("")}
       </table></div>
       <div class="panel"><h3 style="margin-top:0">Recent decisions${info("recent_decisions")}</h3><table>
         <tr><th>Records</th><th>Decision</th><th>By</th></tr>
-        ${ov.slice(-15).reverse().map((o) => `<tr><td>${esc(o.a)}<br>${esc(o.b)}</td><td>${esc(o.decision)}</td>
-          <td>${esc(o.created_by)}<br><span class="muted">${esc(String(o.created_at).slice(0, 16).replace("T", " "))}</span></td></tr>`).join("")}
+        ${ov.slice(0, 15).map((o) => `<tr><td>${esc(o.a)}<br>${esc(o.b)}</td><td>${esc(o.decision)}</td>
+          <td>${esc(o.created_by)}<br><span class="muted">${esc(when(o.created_at))}</span></td></tr>`).join("")}
       </table></div>`;
-  } catch (e) { if (e.message !== "401") say(e.message, true); }
+  } catch (e) { fail(e); }
 }
 
 // ------------------------------------------------------------------ why a pair scores what it scores
@@ -829,7 +828,7 @@ function waterfall(e) {
 // ------------------------------------------------------------------ a customer's records as a network
 async function drawGraph(id) {
   try {
-    const g = await api(`/customers/${id}/graph`);
+    const g = await api(`/customers/${seg(id)}/graph`);
     const n = g.nodes.length, W = 640, H = n > 8 ? 440 : 320, R = Math.min(W, H) / 2 - 64;
     const pos = {};
     const above = {};
@@ -866,7 +865,7 @@ async function drawGraph(id) {
 $("#c-order").onchange = () => loadCustomers();
 async function loadCustomers() {
   try {
-    const r = await api(`/customers?order=${$("#c-order").value}&limit=25`);
+    const r = await api(`/customers?order=${seg($("#c-order").value)}&limit=25`);
     $("#c-list").innerHTML = `<p class="muted">${r.customers_with_several_records.toLocaleString()} customers hold two or more records.</p>
       <table><tr><th>Customer</th><th class="num">Records</th><th class="num">Links</th><th class="num">Weakest</th>
         <th class="num">Bridges</th><th class="num">Density</th></tr>
@@ -876,14 +875,14 @@ async function loadCustomers() {
       <p class="muted">Links below the record count minus one mean records joined by a steward's "same" or a trusted ID rather than a scored link.
         Density: links as a share of all possible pairs.</p>`;
     $("#c-list").querySelectorAll("tr[data-c]").forEach((tr) => tr.onclick = () => loadCustomer(tr.dataset.c));
-  } catch (e) { if (e.message !== "401") say(e.message, true); }
+  } catch (e) { fail(e); }
 }
 
 // ------------------------------------------------------------------ links by score band
 $("#l-form").onsubmit = async (ev) => {
   ev.preventDefault();
   try {
-    const r = await api(`/links?min=${$("#l-min").value}&max=${$("#l-max").value}&limit=15`);
+    const r = await api(`/links?min=${seg($("#l-min").value)}&max=${seg($("#l-max").value)}&limit=15`);
     const brief = (x) => `<b>${esc(x.key)}</b><br>${esc(x.name)}<br><span class="muted">${esc([x.email, x.phone, x.date_of_birth, x.street].filter(Boolean).join(" · "))}</span>`;
     $("#l-list").innerHTML = `<p class="muted">${r.total.toLocaleString()} accepted links in this band (threshold ${r.threshold}); a random ${r.links.length}:</p>
       <table><tr><th>Record</th><th>Record</th><th class="num">Score</th><th>Evidence</th></tr>
@@ -904,10 +903,10 @@ $("#l-form").onsubmit = async (ev) => {
       $("#l-open").onclick = () => { $("#l-explain").innerHTML = ""; loadCustomer(l.customer_id); };
       $("#l-diff").onclick = async () => {
         try { const o = await api("/overrides", {a: l.a.key, b: l.b.key, decision: "different"}); say(`Different people: ${o.applied}`); }
-        catch (e) { if (e.message !== "401") say(e.message, true); }
+        catch (e) { fail(e); }
       };
     });
-  } catch (e) { if (e.message !== "401") say(e.message, true); }
+  } catch (e) { fail(e); }
 };
 
 // ------------------------------------------------------------------ the model, the threshold and the data
@@ -974,7 +973,7 @@ function runsTable(rs) {
   return `<table><tr><th>Run</th><th>Status</th><th>Published</th><th class="num">Records</th><th class="num">Customers</th>
     <th class="num">Threshold</th><th class="num">Est. precision</th><th class="num">Est. recall</th><th class="num">Labels</th></tr>
     ${rs.slice(0, 12).map((r) => { const s = r.summary || {}, e = s.estimated || {};
-      return `<tr><td>${r.id}</td><td>${esc(r.status)}</td><td>${esc(String(r.published_at ?? "").slice(0, 16).replace("T", " "))}</td>
+      return `<tr><td>${r.id}</td><td>${esc(r.status)}</td><td>${esc(when(r.published_at ?? ""))}</td>
         <td class="num">${(s.records ?? 0).toLocaleString()}</td><td class="num">${(s.customers ?? 0).toLocaleString()}</td>
         <td class="num">${s.threshold ?? "-"}</td><td class="num">${e.precision ?? "-"}</td><td class="num">${e.recall ?? "-"}</td>
         <td class="num">${s.labelled_pairs?.total ?? "-"}</td></tr>`; }).join("")}</table>
@@ -1003,7 +1002,7 @@ async function loadQuality() {
         <div class="panel"><h3 style="margin-top:0">Scores${info("scores")}</h3>${histogram(q.score_histogram, q.threshold)}</div>
       </div>
       <div class="panel"><h3 style="margin-top:0">What the model relies on${info("importance")}</h3>
-        <div class="bars">${imp.map((f) => `<div class="wf-row"><span>${esc(f.feature)}</span>
+        <div>${imp.map((f) => `<div class="wf-row"><span>${esc(f.feature)}</span>
           <span class="wf-track"><span class="wf-bar up" style="left:0;width:${100 * f.importance / top}%;background:var(--accent)"></span></span>
           <span class="num">${(100 * f.importance).toFixed(1)}%</span></div>`).join("")}</div>
         <p class="muted">Share of the forest's splits' improvement (impurity importance) - which evidence the model uses most, across all pairs. A single pair's breakdown is its waterfall.</p></div>
@@ -1038,7 +1037,7 @@ async function loadQuality() {
       </div>
       <div class="panel scroll-x"><h3 style="margin-top:0">Runs${info("runs")}</h3>${runsTable(runList)}</div>
       ${q.warnings.map((w) => `<div class="msg">${esc(w)}</div>`).join("")}`;
-  } catch (e) { if (e.message !== "401") say(e.message, true); }
+  } catch (e) { fail(e); }
 }
 
 if (key) show("overview"); else showLogin();

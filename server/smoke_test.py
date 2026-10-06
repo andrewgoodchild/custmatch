@@ -27,7 +27,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sqlalchemy import insert, text
+from sqlalchemy import insert
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server"))
@@ -40,6 +40,7 @@ from custmatch_server.loader import load_file  # noqa: E402
 from custmatch_server.matcher import Matcher  # noqa: E402
 from custmatch_server.schema import current_run  # noqa: E402
 from custmatch_server.worker import run_batch  # noqa: E402
+from test_support import fresh_engine  # noqa: E402
 
 DEMO = ROOT / "examples/demo"
 
@@ -72,13 +73,7 @@ def main():
     tmp = Path(tempfile.mkdtemp())
     url = os.environ.get("CUSTMATCH_DB_URL") or f"sqlite:///{tmp / 'smoke.db'}"
     try:
-        if url.startswith("postgresql"):                # a clean slate on a reused database
-            eng0 = db.engine_from_env(url, migrate=False)
-            with eng0.begin() as c:
-                c.execute(text("DROP SCHEMA public CASCADE"))
-                c.execute(text("CREATE SCHEMA public"))
-            eng0.dispose()
-        eng = db.engine_from_env(url)
+        eng = fresh_engine(url)                          # on Postgres: a clean slate on a reused database
         out["database"] = eng.dialect.name
         cfg, held, base = split_demo(tmp)
         log = lambda *_: None  # noqa: E731

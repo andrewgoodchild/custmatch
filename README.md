@@ -100,15 +100,15 @@ your data - one Docker image, one database (Postgres, or SQLite for a trial):
 docker compose -f server/docker-compose.yml up -d --build db api   # then see server/README.md
 ```
 
-![The review queue: two records side by side, and why the model scored them 60%](docs/images/dashboard-review.png)
+![The review queue: two records side by side, and why the model scored them 60%](https://raw.githubusercontent.com/andrewgoodchild/custmatch/main/docs/images/dashboard-review.png)
 
-[server/README.md](server/README.md) is the operator guide;
-[docs/design/service.md](docs/design/service.md) the design and its measurements.
+[server/README.md](https://github.com/andrewgoodchild/custmatch/blob/main/server/README.md) is the operator guide;
+[docs/design/service.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/design/service.md) the design and its measurements.
 
 ## Features
 
 **Key:** ✅ done and measured · ◐ opt-in · ❌ not built yet.
-[guide.md](docs/guide.md) and [report.md](docs/report.md) hold the numbers.
+[guide.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/guide.md) and [report.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/report.md) hold the numbers.
 
 ### Matching
 
@@ -146,7 +146,7 @@ docker compose -f server/docker-compose.yml up -d --build db api   # then see se
 | Steward overrides and unmerge, kept across runs | ✅ | `"overrides"` |
 | Monitoring: match rates and drift across runs | ✅ | `custmatch monitor` |
 | Real-time matching and lookup | ✅ | custmatch-server: `POST /match`, `GET /records/...` |
-| Steward dashboard, scheduled runs, health checks and alerts | ✅ | custmatch-server; see [server/README.md](server/README.md) |
+| Steward dashboard, scheduled runs, health checks and alerts | ✅ | custmatch-server; see [server/README.md](https://github.com/andrewgoodchild/custmatch/blob/main/server/README.md) |
 
 ### Trust and privacy
 
@@ -161,13 +161,13 @@ docker compose -f server/docker-compose.yml up -d --build db api   # then see se
 
 | | |
 | --- | --- |
-| [docs/concepts.md](docs/concepts.md) | The ideas behind each step, for newcomers: blocking, Soundex, features, labels and active learning, the random forest, thresholds and chaining, households, survivorship, and a glossary |
-| [docs/guide.md](docs/guide.md) | Using the tool: config, labelling (by hand, active learning or an LLM), outputs, `custmatch add`, every option and what it measured, comparison with Splink, Zingg, dedupe and others |
-| [docs/report.md](docs/report.md) | The research: what works for entity resolution on person and customer records, what reproduced from the literature, then every experiment with method details and caveats |
-| [docs/pain-points.md](docs/pain-points.md) | The usual problems in customer-matching projects, what custmatch does about each, and the evidence |
-| [docs/reproducing.md](docs/reproducing.md) | Rebuilding the datasets, rerunning every experiment, the test suite, and reproduction traps |
-| [server/README.md](server/README.md) | Running custmatch-server: start it, load data, keys, schedules, the dashboard, monitoring, backup, upgrades |
-| [docs/design/service.md](docs/design/service.md) | The service's design: one database, real-time matching, the schema, the steward tools, and what each was measured at |
+| [docs/concepts.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/concepts.md) | The ideas behind each step, for newcomers: blocking, Soundex, features, labels and active learning, the random forest, thresholds and chaining, households, survivorship, and a glossary |
+| [docs/guide.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/guide.md) | Using the tool: config, labelling (by hand, active learning or an LLM), outputs, `custmatch add`, every option and what it measured, comparison with Splink, Zingg, dedupe and others |
+| [docs/report.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/report.md) | The research: what works for entity resolution on person and customer records, what reproduced from the literature, then every experiment with method details and caveats |
+| [docs/pain-points.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/pain-points.md) | The usual problems in customer-matching projects, what custmatch does about each, and the evidence |
+| [docs/reproducing.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/reproducing.md) | Rebuilding the datasets, rerunning every experiment, the test suite, and reproduction traps |
+| [server/README.md](https://github.com/andrewgoodchild/custmatch/blob/main/server/README.md) | Running custmatch-server: start it, load data, keys, schedules, the dashboard, monitoring, backup, upgrades |
+| [docs/design/service.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/design/service.md) | The service's design: one database, real-time matching, the schema, the steward tools, and what each was measured at |
 
 ## Tests
 
@@ -180,4 +180,4 @@ The suite includes a check that every number quoted in the docs still matches `r
 
 ## License
 
-[Apache 2.0](LICENSE).
+[Apache 2.0](https://github.com/andrewgoodchild/custmatch/blob/main/LICENSE).

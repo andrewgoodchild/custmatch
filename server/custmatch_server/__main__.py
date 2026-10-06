@@ -82,6 +82,8 @@ def main(argv=None):
     else:
         import uvicorn
         from .api import create_app
+        if os.environ.get("CUSTMATCH_AUTH", "on").lower() == "off" and a.host not in ("127.0.0.1", "localhost", "::1"):
+            ap.error("CUSTMATCH_AUTH=off answers anyone who can reach the API: serve it on 127.0.0.1 only")
         uvicorn.run(create_app(eng), host=a.host, port=a.port)
     return 0
 
