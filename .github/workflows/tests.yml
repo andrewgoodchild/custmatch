@@ -25,3 +25,38 @@ jobs:
         run: custmatch run examples/demo/config.json --labels examples/demo/labels.csv --out demo_out
       - name: Tests
         run: pytest -q
+
+  server:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: {POSTGRES_USER: custmatch, POSTGRES_PASSWORD: custmatch, POSTGRES_DB: custmatch}
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U custmatch" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the library and the service
+        run: pip install -e '.[test]' -e './server[test]'
+      - name: Service tests (SQLite)
+        run: pytest -q tests/test_server_smoke.py tests/test_server_rules.py tests/test_server_ops.py tests/test_server_steward.py
+      - name: Service tests (Postgres)
+        env:
+          CUSTMATCH_DB_URL: postgresql+psycopg://custmatch:custmatch@localhost:5432/custmatch
+          CUSTMATCH_RULES_DB_URL: postgresql+psycopg://custmatch:custmatch@localhost:5432/custmatch
+          CUSTMATCH_STEWARD_DB_URL: postgresql+psycopg://custmatch:custmatch@localhost:5432/custmatch
+        run: |
+          python server/smoke_test.py
+          pytest -q tests/test_server_rules.py tests/test_server_steward.py
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The image builds and its command starts
+        run: |
+          docker build -f server/Dockerfile -t custmatch-server .
+          docker run --rm custmatch-server --help

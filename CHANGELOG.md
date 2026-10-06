@@ -2,6 +2,20 @@
 
 ## 0.1.0 (unreleased)
 
+First public release: the library, and **custmatch-server**, the self-hosted service
+(server/README.md, docs/design/service.md). The service keeps source records and their loads in
+one database (Postgres or SQLite), runs the batch on a schedule from an inbox folder with health
+checks and webhook alerts, matches and looks up records in real time over HTTP (24 ms median at
+a million records), and gives data stewards a dashboard: the review queue with score
+breakdowns, customers as a network of links, merge and split with previews, golden-record
+lineage and pinned values, decisions that train the next run (79.5 -> 88.8 clustered F1 over
+three review rounds on the demo), four-eyes approval, an audit log, and the model's accuracy and
+the data's quality - every panel explained. API keys with roles. Library changes made for it:
+the standard features are vectorised (2.8x faster, identical values), blocking reports pairs per
+key, runs record their threshold sweep, `"trusted_ids"` columns are kept by the loader (they
+were silently ignored unless also extra fields), and evidence no longer calls two blank streets
+"same street".
+
 Removed, because measurement showed they did not earn their place (docs/guide.md "Removed in
 0.1.0"): the Ditto transformer stage (`--ditto`, `"ditto_model"`, the `ditto` extra), correlation
 clustering (`"clustering"`, `"cc_max_size"`, `"cc_missing"`), the ambiguity rule

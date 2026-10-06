@@ -1,0 +1,64 @@
+# Release: push a tag vX.Y.Z (matching both pyproject versions). Builds both packages and
+# publishes them to PyPI with trusted publishing (no token: configure each project's trusted
+# publisher on pypi.org first - repository andrewgoodchild/custmatch, workflow release.yml,
+# environment pypi), and pushes the service image to ghcr.io/andrewgoodchild/custmatch-server.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: The tag matches both package versions
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          grep -q "^version = \"$v\"" pyproject.toml
+          grep -q "^version = \"$v\"" server/pyproject.toml
+      - name: Build
+        run: |
+          pip install build twine
+          python -m build --outdir dist .
+          python -m build --outdir dist server
+          twine check dist/*
+      - uses: actions/upload-artifact@v4
+        with: {name: dist, path: dist/}
+
+  pypi:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: dist, path: dist/}
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  image:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: server/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/andrewgoodchild/custmatch-server:${{ github.ref_name }}
+            ghcr.io/andrewgoodchild/custmatch-server:latest

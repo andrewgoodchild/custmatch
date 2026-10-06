@@ -4,7 +4,7 @@ custmatch-server runs custmatch as a service next to your data: it keeps your cu
 and their loads in one database, matches them in batch on a schedule, answers "who is this?" in
 real time, and gives data stewards a dashboard to review and correct matches. One image, one
 database (Postgres in production, SQLite for a trial). The design and its measurements are in
-[docs/design/service.md](../docs/design/service.md).
+[docs/design/service.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/design/service.md).
 
 | Process | Command | What it does |
 | --- | --- | --- |
@@ -61,7 +61,7 @@ point. Without Docker: `pip install ./ ./server` from the repository.
 | `CUSTMATCH_FOUR_EYES` | off | `on`: a steward's decision waits until a different steward approves it (Decisions tab) |
 
 The matching itself is configured by the custmatch config file (sources, columns, rules) and the
-labels file: see the [guide](../docs/guide.md). The database creates and upgrades its own tables
+labels file: see the [guide](https://github.com/andrewgoodchild/custmatch/blob/main/docs/guide.md). The database creates and upgrades its own tables
 when any process starts.
 
 ## API keys

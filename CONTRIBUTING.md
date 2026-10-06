@@ -12,6 +12,14 @@ pytest -q                 # about two minutes; data-dependent tests skip without
 custmatch run examples/demo/config.json --labels examples/demo/labels.csv --out demo_out/
 ```
 
+The service (`server/`) has its own package and tests:
+
+```bash
+pip install -e ./server httpx
+pytest -q tests/test_server_*.py          # SQLite; CUSTMATCH_*_DB_URL point some at Postgres
+python server/smoke_test.py               # the end-to-end smoke test, printed
+```
+
 The research scripts need more (see `docs/reproducing.md`).
 
 ## Changes

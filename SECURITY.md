@@ -22,6 +22,22 @@ Three commands load the model saved in an output's `state/` folder with Python's
 can run arbitrary code: `custmatch add --state`, `custmatch run --model` and `custmatch explain
 --state`. **Only point them at folders you created**, never at one you received from someone else.
 
+## custmatch-server
+
+The service stores your source records, their history and the matching results in its
+database, and its data directory holds each run's files (including the pickled model - the
+warning above applies to it). Protect both as you would the source systems.
+
+- **Every API route but `/health` needs an API key** (`custmatch-server key create NAME --role
+  ROLE`); keys are stored as SHA-256 hashes and shown once. A `read` key sees personal data:
+  give out the least role that does the job.
+- **`CUSTMATCH_AUTH=off` turns authentication off** - for a local trial only. The server logs a
+  warning when it is off.
+- **The server speaks plain HTTP.** Put it behind a TLS-terminating proxy or load balancer.
+- `server/sql/roles.sql` sketches least-privilege database roles for Postgres.
+- Erasure (`custmatch forget`) works on the library's files; the service does not yet erase a
+  person from its database, retained runs and audit log in one operation (on the roadmap).
+
 ## Reporting
 
 Please report security problems privately through GitHub's "Report a vulnerability" (Security

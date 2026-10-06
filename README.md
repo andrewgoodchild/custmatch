@@ -61,7 +61,7 @@ on copies of a 20,000-record file, so blocks grew less than they would in a real
 ## Quick start
 
 ```bash
-pip install -e .                      # Python 3.10+
+pip install custmatch                 # Python 3.10+ (or from a clone: pip install -e .)
 # try it on the bundled demo (1,766 synthetic records, 600 pairs already labelled):
 custmatch run examples/demo/config.json --labels examples/demo/labels.csv --out demo_out/
 
@@ -80,6 +80,30 @@ generated here, so its errors are ones the fixes were written for - that took cl
 `golden_records.csv`, `links.csv` (every link with its evidence, weakest first) and a
 `summary.json` with warnings.
 
+## The service: custmatch-server
+
+The library runs a batch over files. **custmatch-server** runs it as a self-hosted service next to
+your data - one Docker image, one database (Postgres, or SQLite for a trial):
+
+- **Source records and their loads** kept in the database, every version of every record;
+  files dropped in an inbox loaded and the batch run on a schedule, with health checks and
+  alerts.
+- **Real-time matching and lookups** over HTTP (`POST /match`, `GET /records/...`), consistent
+  with the batch run, which reconciles every real-time decision.
+- **A steward dashboard**: the review queue with a breakdown of every score, customers as a
+  network of links, merge and split with previews, pinned golden-record values, decisions that
+  train the next run, approval by a second steward, the model's accuracy and the data's quality
+  - every chart with an explanation of how it is calculated and what good looks like.
+- API keys with roles, an audit log of every steward action.
+
+```bash
+docker compose -f server/docker-compose.yml up -d --build db api   # then see server/README.md
+```
+
+![The review queue: two records side by side, and why the model scored them 60%](docs/images/dashboard-review.png)
+
+[server/README.md](server/README.md) is the operator guide;
+[docs/design/service.md](docs/design/service.md) the design and its measurements.
 
 ## Features
 
@@ -121,7 +145,8 @@ generated here, so its errors are ones the fixes were written for - that took cl
 | Review queue for uncertain pairs | ✅ | `review.csv` |
 | Steward overrides and unmerge, kept across runs | ✅ | `"overrides"` |
 | Monitoring: match rates and drift across runs | ✅ | `custmatch monitor` |
-| Real-time single-record lookup | ❌ | Batch only |
+| Real-time matching and lookup | ✅ | custmatch-server: `POST /match`, `GET /records/...` |
+| Steward dashboard, scheduled runs, health checks and alerts | ✅ | custmatch-server; see [server/README.md](server/README.md) |
 
 ### Trust and privacy
 
@@ -141,11 +166,14 @@ generated here, so its errors are ones the fixes were written for - that took cl
 | [docs/report.md](docs/report.md) | The research: what works for entity resolution on person and customer records, what reproduced from the literature, then every experiment with method details and caveats |
 | [docs/pain-points.md](docs/pain-points.md) | The usual problems in customer-matching projects, what custmatch does about each, and the evidence |
 | [docs/reproducing.md](docs/reproducing.md) | Rebuilding the datasets, rerunning every experiment, the test suite, and reproduction traps |
+| [server/README.md](server/README.md) | Running custmatch-server: start it, load data, keys, schedules, the dashboard, monitoring, backup, upgrades |
+| [docs/design/service.md](docs/design/service.md) | The service's design: one database, real-time matching, the schema, the steward tools, and what each was measured at |
 
 ## Tests
 
 ```bash
-pip install pytest && pytest tests/
+pip install -e '.[test]' && pytest tests/
+pip install -e ./server httpx              # the service's tests too
 ```
 
 The suite includes a check that every number quoted in the docs still matches `results/*.json`.
