@@ -519,5 +519,35 @@
    21.57,
    21.3
   ]
+ },
+ "scale_10m_tier2": {
+  "command": "scripts/custmatch_scale.py 500",
+  "wall_seconds": 3280.1,
+  "peak_memory_gb": 34.02,
+  "machine": "Modal, 16 cores, 128 GiB",
+  "log_tail": [
+   "{\"copies\": 500, \"records\": 10067000, \"blocking\": \"core\", \"run_candidate_pairs\": 24379500, \"stage_seconds\": {\"load and profile\": 191.54, \"blocking (24,379,500 candidate pairs)\": 444.69, \"forest: cross-fitted clustered F1 97.25\": 403.14, \"threshold (clustered, in-cluster precision check)\": -0.0, \"matcher chosen\": -0.0, \"households, golden records, outputs\": 795.88}, \"candidate_pairs\": 24379500, \"load_seconds\": 40.44, \"profile_seconds\": 92.13, \"block_seconds\": 250.72, \"features_seconds\": 97.17, \"full_run_seconds\": 1840.74, \"clustered_f1\": 96.89}"
+  ],
+  "result": {
+   "copies": 500,
+   "records": 10067000,
+   "blocking": "core",
+   "run_candidate_pairs": 24379500,
+   "stage_seconds": {
+    "load and profile": 191.54,
+    "blocking (24,379,500 candidate pairs)": 444.69,
+    "forest: cross-fitted clustered F1 97.25": 403.14,
+    "threshold (clustered, in-cluster precision check)": -0.0,
+    "matcher chosen": -0.0,
+    "households, golden records, outputs": 795.88
+   },
+   "candidate_pairs": 24379500,
+   "load_seconds": 40.44,
+   "profile_seconds": 92.13,
+   "block_seconds": 250.72,
+   "features_seconds": 97.17,
+   "full_run_seconds": 1840.74,
+   "clustered_f1": 96.89
+  }
  }
 }

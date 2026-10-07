@@ -900,3 +900,14 @@ def test_tier1_speedups_match_the_results():
     pb, pa = side["before"]["peak_memory_gb"], side["after"]["peak_memory_gb"]
     assert f"({pb:.1f} to {pa:.1f} GB at two million" in flat
     assert f"rose about {100 * (pa / pb - 1):.0f}%" in flat
+
+
+def test_tier2_speedups_match_the_results():
+    """The guide's second-round paragraph quotes results/scale_large.json."""
+    r = load("scale_large.json")
+    flat = " ".join(GUIDE.split())
+    a, c = r["scale_10m"], r["scale_10m_tier2"]
+    last = lambda x: next(v for k, v in x["result"]["stage_seconds"].items() if k.startswith("households"))  # noqa: E731
+    assert f"took {c['result']['full_run_seconds'] / 60:.0f} minutes, the last stage {last(c):.0f} s (from {last(a):.0f} s" in flat
+    assert f"peak memory back to {c['peak_memory_gb']:.1f} GB" in flat
+    assert c["result"]["clustered_f1"] == a["result"]["clustered_f1"]

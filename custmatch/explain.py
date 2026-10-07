@@ -55,8 +55,10 @@ def evidence_many(X, contact_email, contact_phone, street):
     parts.append(np.where(X[:, F_DOB] == 1, "same DOB", np.where(X[:, F_DOB] == 0, "DOB differs", "")))
     parts.append(np.where(X[:, F_SSN] == 1, "same SSN", np.where(X[:, F_SSN] == 0, "SSN differs", "")))
     parts += [np.asarray(contact_email, dtype=str), np.asarray(contact_phone, dtype=str)]
-    cols = np.column_stack(parts).astype(object)
-    return np.array(["; ".join(p for p in row if p) for row in cols], dtype=object)
+    # "; "-joined, skipping empty parts (zip over lists: faster than a 2-D object array or numpy's
+    # string functions, measured)
+    return np.array(["; ".join(filter(None, row)) for row in zip(*(np.asarray(q).tolist() for q in parts))],
+                    dtype=object)
 
 
 def _both_streets(df, i, j):
@@ -66,11 +68,15 @@ def _both_streets(df, i, j):
 
 def _contacts(df, profiles, field, i, j):
     """'same email' / 'same email (household: little weight)' / '' for each pair, vectorised."""
-    v = df[field].to_numpy()
-    cls = np.array([profiles[field].get(x, ("personal",))[0] if x else "" for x in v])
-    same = (v[i] != "") & (v[i] == v[j])
-    label = np.where(cls[i] == "personal", f"same {field}",
-                     np.char.add(np.char.add(f"same {field} (", cls[i].astype("U")), ": little weight)"))
+    v = df[field].to_numpy(dtype=object)
+    vi = v[np.asarray(i)]
+    # classes only for the records in these pairs (not the whole file), through one mapping
+    classes = pd.Series({k: t[0] for k, t in profiles[field].items()}, dtype=object)
+    ci = pd.Series(vi, dtype=object).map(classes).fillna("personal").to_numpy(dtype=object)
+    ci = np.where(vi == "", "", ci)                 # (pandas may hand back a read-only array)
+    same = (vi != "") & (vi == v[np.asarray(j)])
+    label = np.where(ci == "personal", f"same {field}",
+                     np.char.add(np.char.add(f"same {field} (", ci.astype("U")), ": little weight)"))
     return np.where(same, label, "")
 
 

@@ -138,8 +138,7 @@ def block(df, profiles, aware=True, extra_keys=(), max_block=None, lsh=None, ski
             fams.append((codes.astype(np.int64), np.asarray(idx, dtype=np.int64), lambda c, u=uniq: u[c]))
         else:
             _, tag, arrays, idx = fam
-            codes, uniq = pd.MultiIndex.from_arrays(arrays).factorize() if len(arrays) > 1 else pd.factorize(arrays[0])
-            uniq = list(uniq) if len(arrays) > 1 else [(u,) for u in uniq]
+            codes, uniq = _factorize_columns(arrays)
             fams.append((codes.astype(np.int64), idx.astype(np.int64),
                          lambda c, u=uniq, t=tag: tuple(t) + tuple(u[c])))
     if not fams:
@@ -212,6 +211,26 @@ def _block_codes(block_id, rec, n):
         a = pos[pos + k < end]
         out.append(np.unique(rec[a] * n + rec[a + k]))  # rec ascending within a block: i < j
     return np.unique(np.concatenate(out)) if out else np.zeros(0, np.int64)
+
+
+def _factorize_columns(arrays):
+    """(codes, keys) for rows of several columns: each column factorised on its own, the codes
+    combined as integers and factorised again - the same codes, in order of first appearance, as
+    a MultiIndex factorize of the tuples, without building the tuples (a third of blocking)."""
+    if len(arrays) == 1:
+        codes, uniq = pd.factorize(arrays[0])
+        return codes, [(u,) for u in uniq]
+    parts = [pd.factorize(a) for a in arrays]
+    combined = np.zeros(len(arrays[0]), dtype=np.int64)
+    for codes, uniq in parts:
+        # +1 keeps every code distinct; compressed after each column, so millions of values in
+        # three or more columns cannot overflow 64 bits
+        combined = pd.factorize(combined * (len(uniq) + 1) + codes)[0].astype(np.int64)
+    codes, first = pd.factorize(combined)
+    # each combined code's key: the column values of its first row
+    rows = pd.Series(np.arange(len(combined))).groupby(codes).first().to_numpy() if len(combined) else np.zeros(0, int)
+    keys = list(zip(*(np.asarray(a, dtype=object)[rows] for a in arrays))) if len(rows) else []
+    return codes, keys
 
 
 def blocking_families(df, profiles, aware=True, extra_keys=(), lsh=None):

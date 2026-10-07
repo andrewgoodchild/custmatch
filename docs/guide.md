@@ -1335,6 +1335,13 @@ and Modal's machines vary: run side by side at two million, stages whose code di
 43% longer on one container than the other. Peak memory rose about 11% (7.6 to 8.5 GB at two
 million, side by side), from caching converted columns during scoring.
 
+A second round, also with identical outputs, rewrote the household address merging (each street
+once, in numpy steps, instead of every similar pair - a thousand near-identical streets had half a
+million), factorised blocking keys column by column, and assembled golden records and link
+evidence column by column. Ten million records then took 31 minutes, the last stage 796 s (from
+1612 s originally), with the same clustered F1 and peak memory back to 34.0 GB: releasing the
+scoring caches before the last stage removed the rise.
+
 **One real file of millions: the full NCVR benchmark** (`scripts/modal_ncvr_full.py`): all five
 sources, 5,000,000 records of 3,500,840 people with real name and postcode frequencies,
 labelled as a user would (300 random, then 700 by active learning). It ran on the same machine

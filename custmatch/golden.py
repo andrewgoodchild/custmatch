@@ -142,13 +142,20 @@ def _build_by_field(df, labels, rules, fields, source_rank):
     if not slow_groups and all(f in fast or f in grouped for f in fields):
         # every field by the vectorised rule: no loop over customers at all
         labs = pd.unique(labels)
+
+        def pick(values, rows):                     # each customer's winning value, "" when none
+            r = pd.Series(rows, dtype="float64").reindex(labs).to_numpy()
+            have = ~np.isnan(r)
+            out = np.full(len(labs), "", dtype=object)
+            out[have] = values[r[have].astype(np.int64)]
+            return out.tolist()
         cols = {}
         for f in fields:
             if f in fast:
-                cols[f] = [arrays[f][fast[f][lab]] if lab in fast[f] else "" for lab in labs]
+                cols[f] = pick(arrays[f], fast[f])
         for members, rows in group_fast.values():
             for m in members:
-                cols[m] = [arrays[m][rows[lab]] if lab in rows else "" for lab in labs]
+                cols[m] = pick(arrays[m], rows)
         # the loop's key order: grouped fields (address) first, then the rest in field order
         order = [m for members, _ in group_fast.values() for m in members] + \
                 [f for f in fields if f not in grouped and f in cols]

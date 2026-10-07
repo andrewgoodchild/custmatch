@@ -100,27 +100,16 @@ def address_keys(df):
     rep = {}
     for a, streets in pairs.groupby("a", sort=False).s:
         streets = sorted(streets)
-        parent = {s: s for s in streets}
-
-        def find(x, parent=parent):
-            while parent[x] != x:
-                parent[x] = parent[parent[x]]
-                x = parent[x]
-            return x
         groups = defaultdict(list)                  # (first letter, direction words) -> positions
         for x, s in enumerate(streets):
             groups[(s[0], _markers(s))].append(x)
-        merges = []
+        root = list(range(len(streets)))
         for xs in groups.values():
-            if len(xs) < 2:
-                continue
-            sims = cdist([streets[x] for x in xs], [streets[x] for x in xs], scorer=JaroWinkler.similarity, workers=1)
-            for i, j in zip(*np.nonzero(np.triu(sims >= 0.9, k=1))):
-                merges.append((xs[i], xs[j]))
-        for x, y in sorted(merges):                 # the original nested loop's order
-            parent[find(streets[y])] = find(streets[x])
-        for s in streets:
-            rep[(a, s)] = find(s)
+            if len(xs) > 1:
+                for x, r in zip(xs, _typo_roots([streets[x] for x in xs])):
+                    root[x] = xs[r]
+        for x, s in enumerate(streets):
+            rep[(a, s)] = streets[root[x]]
     st = np.array([rep.get((a, s), s) for a, s in zip(num, st)], dtype=object)
     units = defaultdict(set)
     for a, s, u in zip(num, st, un):
@@ -129,6 +118,40 @@ def address_keys(df):
     un = [u if u else (next(iter(units[(a, s)])) if len(units[(a, s)]) == 1 else "")
           for a, s, u in zip(num, st, un)]
     return np.array([f"{a}|{s}|{u}" if a else "" for a, s, u in zip(num, st, un)], dtype=object)
+
+
+def _typo_roots(streets):
+    """For streets sorted alphabetically, the representative of each: streets at Jaro-Winkler
+    0.9 or more are one street (a typo), joined transitively, and each group's representative is
+    the one the original union-find chose - it merged pairs (x, y), x < y, in order, each time
+    putting y's group under x's current root. Processing x in order, every group x touches joins
+    x's group, which keeps its root: the same result, with numpy steps per street instead of a
+    Python step per similar pair (a group of a thousand near-identical streets had half a million).
+    Each street is compared with the later ones a row at a time, so memory stays O(streets)."""
+    g = len(streets)
+    lab = np.arange(g)                              # the group each street is in
+    root = np.arange(g)                             # each group's representative
+    # float64: cdist's default float32 rounds 0.8999999999999999 up to 0.9, which the original
+    # (JaroWinkler.similarity, a Python float) does not reach
+    full = cdist(streets, streets, scorer=JaroWinkler.similarity, dtype=np.float64, workers=-1) >= 0.9 \
+        if g <= 2000 else None                     # (bounded memory: a row at a time above that)
+    rows = np.flatnonzero(np.triu(full, k=1).any(axis=1)) if full is not None else range(g - 1)
+    for x in rows:
+        if full is not None:
+            nb = np.flatnonzero(full[x, x + 1:]) + x + 1
+        else:
+            sims = cdist([streets[x]], streets[x + 1:], scorer=JaroWinkler.similarity, dtype=np.float64, workers=-1)[0]
+            nb = np.flatnonzero(sims >= 0.9) + x + 1
+        if not len(nb):
+            continue
+        keep = lab[x]
+        comps = np.unique(lab[nb])
+        if len(comps) == 1 and comps[0] == keep:
+            continue                                # already one group: the original's no-op unions
+        r = root[keep]
+        lab[np.isin(lab, comps)] = keep
+        root[keep] = r
+    return root[lab].tolist()
 
 
 def _map_unique(series, fn):
