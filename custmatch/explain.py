@@ -39,6 +39,26 @@ def evidence(x, contact_email="", contact_phone="", street=True):
     return "; ".join(parts)
 
 
+def evidence_many(X, contact_email, contact_phone, street):
+    """evidence() for many pairs at once - the same text, built column by column (a call per
+    link took 4.5 s of a million-record run)."""
+    n = len(X)
+    if not n:
+        return np.zeros(0, dtype=object)
+    fmt = lambda col: np.char.mod("%.2f", X[:, col].astype(float))  # noqa: E731  (as f"{x:.2f}")
+    parts = [np.char.add(np.char.add(np.char.add("names ", fmt(F_FIRST)), "/"), fmt(F_LAST))]
+    street = np.asarray(street, dtype=bool)
+    st = X[:, F_STREET] > 0.95
+    addr = street & (X[:, F_NUM] == 1) & st
+    parts.append(np.where(addr, np.where(X[:, F_UNIT] == 1, "same address and unit", "same address"),
+                          np.where(street & st, "same street", "")))
+    parts.append(np.where(X[:, F_DOB] == 1, "same DOB", np.where(X[:, F_DOB] == 0, "DOB differs", "")))
+    parts.append(np.where(X[:, F_SSN] == 1, "same SSN", np.where(X[:, F_SSN] == 0, "SSN differs", "")))
+    parts += [np.asarray(contact_email, dtype=str), np.asarray(contact_phone, dtype=str)]
+    cols = np.column_stack(parts).astype(object)
+    return np.array(["; ".join(p for p in row if p) for row in cols], dtype=object)
+
+
 def _both_streets(df, i, j):
     st = df.addr_street.to_numpy()
     return (st[np.asarray(i)] != "") & (st[np.asarray(j)] != "")
@@ -65,7 +85,11 @@ def _bridges(n_nodes, edges):
     g = coo_matrix((np.ones(len(edges)), (edges[:, 0], edges[:, 1])), shape=(n_nodes, n_nodes))
     _, comp = connected_components(g, directed=False)
     size = np.bincount(comp)
-    big = size[comp[edges[:, 0]]] > 2
+    # a component whose links form a tree (nodes - 1 edges) has every link a bridge; only those
+    # with a cycle need the graph search (networkx's was 6 s of a million-record run)
+    n_edges = np.bincount(comp[edges[:, 0]], minlength=len(size))
+    cyclic = n_edges > size - 1
+    big = (size[comp[edges[:, 0]]] > 2) & cyclic[comp[edges[:, 0]]]
     if big.any():
         gx = nx.Graph()
         gx.add_edges_from(map(tuple, edges[big].tolist()))
@@ -84,7 +108,7 @@ def links(df, profiles, pairs, X, score, threshold, keys, customer_id):
         "a": keys[i], "b": keys[j], "customer_id": np.asarray(customer_id)[i].astype(int),
         "score": np.round(score[keep].astype(float), 4),
         "is_bridge": _bridges(len(df), e),
-        "evidence": [evidence(x, a_, b_, s) for x, a_, b_, s in zip(X[keep], ce, cp, _both_streets(df, i, j))]})
+        "evidence": evidence_many(X[keep], ce, cp, _both_streets(df, i, j))})
     return out.sort_values("score", kind="stable").reset_index(drop=True)  # review weakest first
 
 

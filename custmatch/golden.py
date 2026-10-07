@@ -8,6 +8,7 @@ recovered by any rule.
 from collections import Counter
 
 import numpy as np
+import pandas as pd
 
 STRATEGIES = ["first_seen", "most_common", "longest", "source_priority", "most_complete", "most_recent"]
 # fields that survive together, from one record: a golden address never mixes records
@@ -96,20 +97,75 @@ def build_golden(df, labels, strategy, fields, source_rank=None):
     return out
 
 
+def _most_complete(labels, values, src, source_rank):
+    """survive(..., "most_complete") for every cluster at once: the cluster's most common
+    non-blank value; ties to the most trusted source, then the longest value, then the first
+    record. Returns (cluster label -> winning row, or absent when the cluster has no value).
+    The per-cluster loop took 29 s of a million-record run."""
+    as_str = pd.Series(np.asarray(values, dtype=object), dtype=object).astype(str)
+    rows = np.flatnonzero((as_str.str.strip() != "").to_numpy(dtype=bool))
+    if not len(rows):
+        return {}
+    v = as_str.iloc[rows]
+    f = pd.DataFrame({"lab": np.asarray(labels)[rows], "v": v.to_numpy(dtype=object), "row": rows,
+                      "rank": pd.Series(np.asarray(src)[rows], dtype=object).map(source_rank).fillna(9).to_numpy(),
+                      "len": v.str.len().to_numpy()})
+    f["cnt"] = f.groupby(["lab", "v"], sort=False).v.transform("size")
+    f = f.sort_values(["lab", "cnt", "rank", "len", "row"], ascending=[True, False, True, False, True], kind="stable")
+    first = f.drop_duplicates("lab")
+    return dict(zip(first.lab.tolist(), first.row.tolist()))
+
+
 def _build_by_field(df, labels, rules, fields, source_rank):
     default = rules.get("default", "most_complete")
+    source_rank = source_rank or {}
     src = df.source.to_numpy()
     dates = df["updated_at"].to_numpy() if "updated_at" in df.columns else np.full(len(df), "", dtype=object)
-    arrays = {f: df[f].to_numpy() for f in fields}
+    arrays = {f: df[f].to_numpy(dtype=object) for f in fields}
     grouped = {f: g for g, members in GROUPS.items() if g in rules for f in members if f in fields}
+    labels = np.asarray(labels)
+    # the default rule, most_complete, for every cluster at once; other rules cluster by cluster
+    fast = {f: _most_complete(labels, arrays[f], src, source_rank)
+            for f in fields if f not in grouped and rules.get(f, default) == "most_complete"}
+    group_fast = {}
+    for g, members in GROUPS.items():
+        members = [m for m in members if m in fields]
+        if g in rules and members and rules[g] == "most_complete":
+            joined = np.array([" ".join(str(arrays[m][k]) for m in members).strip() for k in range(len(df))], dtype=object)
+            win = _most_complete(labels, joined, src, source_rank)
+            # the first record (in record order) holding the winning joined value
+            first = pd.DataFrame({"lab": labels, "j": joined}).reset_index().drop_duplicates(["lab", "j"])
+            first_row = dict(zip(zip(first.lab.tolist(), first.j.tolist()), first["index"].tolist()))
+            group_fast[g] = (members, {lab: first_row[(lab, joined[r])] for lab, r in win.items()})
+    slow_groups = [g for g, members in GROUPS.items()
+                   if g in rules and g not in group_fast and any(m in fields for m in members)]
+    if not slow_groups and all(f in fast or f in grouped for f in fields):
+        # every field by the vectorised rule: no loop over customers at all
+        labs = pd.unique(labels)
+        cols = {}
+        for f in fields:
+            if f in fast:
+                cols[f] = [arrays[f][fast[f][lab]] if lab in fast[f] else "" for lab in labs]
+        for members, rows in group_fast.values():
+            for m in members:
+                cols[m] = [arrays[m][rows[lab]] if lab in rows else "" for lab in labs]
+        # the loop's key order: grouped fields (address) first, then the rest in field order
+        order = [m for members, _ in group_fast.values() for m in members] + \
+                [f for f in fields if f not in grouped and f in cols]
+        return {lab: dict(zip(order, vals)) for lab, vals in zip(labs, zip(*(cols[f] for f in order)))}
     out = {}
     order = np.argsort(labels, kind="stable")
     bounds = np.flatnonzero(np.diff(labels[order])) + 1
     for idx in np.split(order, bounds):
+        lab = labels[idx[0]]
         rec = {}
+        for members, rows in group_fast.values():
+            k = rows.get(lab)
+            for m in members:
+                rec[m] = arrays[m][k] if k is not None else ""
         for g, members in GROUPS.items():
             members = [m for m in members if m in fields]
-            if g not in rules or not members:
+            if g not in rules or not members or g in group_fast:
                 continue
             # the whole group from one record: the record the rule picks on its joined value
             joined = np.array([" ".join(str(arrays[m][k]) for m in members).strip() for k in idx], dtype=object)
@@ -120,8 +176,12 @@ def _build_by_field(df, labels, rules, fields, source_rank):
         for f in fields:
             if f in grouped:
                 continue
+            if f in fast:
+                k = fast[f].get(lab)
+                rec[f] = arrays[f][k] if k is not None else ""
+                continue
             rec[f] = survive(arrays[f][idx], src[idx], rules.get(f, default), source_rank, dates[idx])
-        out[labels[idx[0]]] = rec
+        out[lab] = rec
     return out
 
 

@@ -42,6 +42,20 @@ def syntactic_junk(v):
     return any(p.search(v) for p in JUNK_PATTERNS)
 
 
+def syntactic_junk_mask(values):
+    """syntactic_junk for many values: each pattern in one vectorised pass (Python's regex
+    engine, since some patterns use backreferences). Identical results, without a Python call
+    per value per pattern (6 s of a million-record run)."""
+    import warnings
+    s = pd.Series(list(values), dtype=object)
+    mask = np.zeros(len(s), dtype=bool)
+    with warnings.catch_warnings():               # the patterns' groups are for backreferences, not extraction
+        warnings.filterwarnings("ignore", message="This pattern is interpreted as a regular expression")
+        for p in JUNK_PATTERNS:
+            mask |= s.str.contains(p, regex=True, na=False).to_numpy(dtype=bool)
+    return mask
+
+
 # ---------------------------------------------------------------- stage 1: profile contacts
 def profile_contacts(df, field, aware=True):
     """Classify each distinct value. Returns {value: (class, weight)}.
@@ -66,7 +80,7 @@ def profile_contacts(df, field, aware=True):
     diversity, addr_diversity = name_and_address_diversity(
         n, stats.first_names.to_numpy(), stats.surnames.to_numpy(), stats.with_surname.to_numpy(),
         stats.addrs.to_numpy(), stats.with_addr.to_numpy())
-    syntax = np.array([syntactic_junk(v) for v in stats.index])
+    syntax = syntactic_junk_mask(stats.index)
     # junk: carried by many records that agree on nothing - not the same family, and not
     # the same address. A big household is diverse in surname but NOT in address.
     junk = syntax | ((n >= JUNK_MIN_RECORDS) & (diversity > JUNK_DIVERSITY)
@@ -321,12 +335,12 @@ def rich_features(df, pairs, rec=None):
     i, j = pairs[:, 0], pairs[:, 1]
     cols = []
     for field in ("first_name", "last_name"):
-        v = df[field].to_numpy()
+        v = _object_column(df, field)
         counts = rec[f"{field}_count"]
         agree = (v[i] == v[j]) & (v[i] != "")
         n_file = rec.get("n_records", len(v))     # the whole file's size when scoring a few records
         cols.append(np.where(v[i] == "", -1.0, np.where(agree, np.log(n_file / counts[i]), 0.0)))
-    fn, ln = df.first_name.to_numpy(), df.last_name.to_numpy()
+    fn, ln = _object_column(df, "first_name"), _object_column(df, "last_name")
     swap = np.maximum(cpdist(list(fn[i]), list(ln[j]), scorer=JaroWinkler.normalized_similarity, workers=-1),
                       cpdist(list(ln[i]), list(fn[j]), scorer=JaroWinkler.normalized_similarity, workers=-1))
     cols.append(swap)
@@ -419,6 +433,43 @@ def feature_names(columns, extra_fields=(), rich=False, match_weight=False):
     return names + (["match weight (Fellegi-Sunter)"] if match_weight else [])
 
 
+_WEIGHTS, _COLUMNS = {}, {}
+
+
+def clear_caches():
+    """Drop the feature caches (object columns, contact weights). The pipeline calls it once
+    scoring is done: at ten million records the cached columns are several gigabytes."""
+    _COLUMNS.clear()
+    _WEIGHTS.clear()
+
+
+def _object_column(df, c):
+    """df[c] (blanks for missing) as a numpy object array, converted once per frame: features
+    are computed dozens of times on the same records, and converting Arrow strings each time cost
+    about 8 s of a million-record run. Keyed by the frame's identity; a frame changed in place
+    must not be reused (the pipeline makes new frames rather than changing them)."""
+    hit = _COLUMNS.get(id(df))
+    if hit is None or hit[0] is not df:
+        if len(_COLUMNS) > 4:
+            _COLUMNS.clear()
+        hit = _COLUMNS[id(df)] = (df, {})
+    cols = hit[1]
+    if c not in cols:
+        cols[c] = df[c].fillna("").to_numpy(dtype=object)
+    return cols[c]
+
+
+def _weight_series(profile):
+    """{value: (class, weight)} as a Series of weights, built once per profile: the threshold
+    search computes features dozens of times, and rebuilding it each time cost 9 s at a million."""
+    hit = _WEIGHTS.get(id(profile))
+    if hit is None or hit[0] is not profile:
+        if len(_WEIGHTS) > 8:
+            _WEIGHTS.clear()
+        hit = _WEIGHTS[id(profile)] = (profile, pd.Series({k: t[1] for k, t in profile.items()}, dtype=float))
+    return hit[1]
+
+
 def _standard_features(df, pairs, profiles, aware=True):
     """Two blank surnames score 1.0 (agreement) and a surname against a blank 0.0. (Scoring a
     blank as unknown, -1, was tried as "missing_as_unknown" and removed: with no labelled example
@@ -428,7 +479,7 @@ def _standard_features(df, pairs, profiles, aware=True):
     in a Python loop - identical values, 2.8x slower at a million records (poc/vectorised_features.py)."""
     from rapidfuzz.process import cpdist
     i, j = pairs[:, 0], pairs[:, 1]
-    col = lambda c: df[c].fillna("").to_numpy(dtype=object)  # noqa: E731
+    col = lambda c: _object_column(df, c)  # noqa: E731
     fn, ln, mi, num, st, unit, em, ph, dob, ssn = (col(c) for c in (
         "first_name", "last_name", "middle_initial", "addr_number", "addr_street", "addr_unit", "email", "phone",
         "date_of_birth", "ssn"))
@@ -441,7 +492,7 @@ def _standard_features(df, pairs, profiles, aware=True):
     def weight(field, v, match):
         if not aware:
             return match.astype(float)
-        w = pd.Series({k: t[1] for k, t in profiles[field].items()}, dtype=float)
+        w = _weight_series(profiles[field])
         got = w.reindex(v[i]).to_numpy() if len(w) else np.full(len(i), np.nan)
         return np.where(match, np.nan_to_num(got, nan=1.0), 0.0)        # a value not profiled weighs 1.0
 

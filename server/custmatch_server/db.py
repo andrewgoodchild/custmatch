@@ -106,6 +106,18 @@ def new_run(eng):
         return c.execute(insert(runs).values(status="running", created_at=now())).inserted_primary_key[0]
 
 
+def _copy_values(col):
+    """A column as COPY wants it, converted once per column: JSON objects as text, missing as None."""
+    vals = col.to_numpy(dtype=object)
+    if col.dtype == object and any(isinstance(v, (dict, list)) for v in vals):
+        return [json.dumps(v) if isinstance(v, (dict, list)) else v for v in vals]
+    missing = pd.isna(col).to_numpy()
+    if missing.any():
+        vals = vals.copy()
+        vals[missing] = None
+    return vals.tolist()
+
+
 def _bulk(conn, table, frame):
     """Insert a DataFrame: COPY on Postgres (millions of rows a minute), executemany elsewhere."""
     if not len(frame):
@@ -113,11 +125,10 @@ def _bulk(conn, table, frame):
     if conn.dialect.name == "postgresql":
         cols = list(frame.columns)
         raw = conn.connection.driver_connection
+        columns = [_copy_values(frame[c]) for c in cols]
         with raw.cursor().copy(f"COPY {table.name} ({', '.join(cols)}) FROM STDIN") as cp:
-            for row in frame.itertuples(index=False, name=None):
-                cp.write_row([json.dumps(v) if isinstance(v, (dict, list)) else
-                              None if (v is None or v is pd.NA or (isinstance(v, float) and pd.isna(v))) else v
-                              for v in row])
+            for row in zip(*columns):
+                cp.write_row(row)
     else:
         rows = frame.astype(object).where(frame.notna(), None).to_dict("records")
         for k in range(0, len(rows), 5000):

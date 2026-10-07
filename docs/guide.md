@@ -1324,6 +1324,17 @@ million records, so a 16 GB laptop tops out near four million. (The record table
 records and writing the outputs - is over half the run at ten million and grows faster than the
 file, the place to optimise next.
 
+**Faster stages, same results (Tier 1, 0.1.0).** Golden records for the default rule are chosen for
+every customer at once; household addresses are cleaned once per distinct value and their fuzzy
+street comparison runs only between streets that could merge (it grew with the square of the
+file); small batches are scored tree by tree instead of through the forest's thread pool; feature
+columns and contact weights are prepared once per run. Every output stayed identical. On a laptop
+at a million records, three runs each: a median of 98 s before, 73 s after. On Modal at ten
+million: 57 minutes before, 38 after, the forest stage 942 s to 433 s - measured on different days,
+and Modal's machines vary: run side by side at two million, stages whose code did not change took
+43% longer on one container than the other. Peak memory rose about 11% (7.6 to 8.5 GB at two
+million, side by side), from caching converted columns during scoring.
+
 **One real file of millions: the full NCVR benchmark** (`scripts/modal_ncvr_full.py`): all five
 sources, 5,000,000 records of 3,500,840 people with real name and postcode frequencies,
 labelled as a user would (300 random, then 700 by active learning). It ran on the same machine

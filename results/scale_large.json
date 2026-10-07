@@ -401,5 +401,123 @@
    }
   },
   "machine": "Modal, 16 cores, 128 GiB"
+ },
+ "scale_10m_tier1": {
+  "command": "scripts/custmatch_scale.py 500",
+  "wall_seconds": 3837.8,
+  "peak_memory_gb": 50.56,
+  "machine": "Modal, 16 cores, 128 GiB",
+  "log_tail": [
+   "{\"copies\": 500, \"records\": 10067000, \"blocking\": \"core\", \"run_candidate_pairs\": 24379500, \"stage_seconds\": {\"load and profile\": 187.98, \"blocking (24,379,500 candidate pairs)\": 471.5, \"forest: cross-fitted clustered F1 97.25\": 432.9, \"threshold (clustered, in-cluster precision check)\": -0.0, \"matcher chosen\": -0.0, \"households, golden records, outputs\": 1180.35}, \"candidate_pairs\": 24379500, \"load_seconds\": 41.15, \"profile_seconds\": 90.54, \"block_seconds\": 331.74, \"features_seconds\": 95.91, \"full_run_seconds\": 2278.44, \"clustered_f1\": 96.89}"
+  ],
+  "result": {
+   "copies": 500,
+   "records": 10067000,
+   "blocking": "core",
+   "run_candidate_pairs": 24379500,
+   "stage_seconds": {
+    "load and profile": 187.98,
+    "blocking (24,379,500 candidate pairs)": 471.5,
+    "forest: cross-fitted clustered F1 97.25": 432.9,
+    "threshold (clustered, in-cluster precision check)": -0.0,
+    "matcher chosen": -0.0,
+    "households, golden records, outputs": 1180.35
+   },
+   "candidate_pairs": 24379500,
+   "load_seconds": 41.15,
+   "profile_seconds": 90.54,
+   "block_seconds": 331.74,
+   "features_seconds": 95.91,
+   "full_run_seconds": 2278.44,
+   "clustered_f1": 96.89
+  }
+ },
+ "scale_2m_tier1_same_image": {
+  "before": {
+   "command": "scripts/custmatch_scale.py 100",
+   "wall_seconds": 600.1,
+   "peak_memory_gb": 7.64,
+   "machine": "Modal, 16 cores, 128 GiB",
+   "log_tail": [
+    "{\"copies\": 100, \"records\": 2013400, \"blocking\": \"core\", \"run_candidate_pairs\": 4875900, \"stage_seconds\": {\"load and profile\": 26.79, \"blocking (4,875,900 candidate pairs)\": 61.51, \"forest: cross-fitted clustered F1 97.35\": 150.99, \"threshold (clustered, in-cluster precision check)\": 0.0, \"matcher chosen\": 0.0, \"households, golden records, outputs\": 148.74}, \"candidate_pairs\": 4875900, \"load_seconds\": 6.24, \"profile_seconds\": 13.61, \"block_seconds\": 37.95, \"features_seconds\": 18.29, \"full_run_seconds\": 389.03, \"clustered_f1\": 97.04}"
+   ],
+   "result": {
+    "copies": 100,
+    "records": 2013400,
+    "blocking": "core",
+    "run_candidate_pairs": 4875900,
+    "stage_seconds": {
+     "load and profile": 26.79,
+     "blocking (4,875,900 candidate pairs)": 61.51,
+     "forest: cross-fitted clustered F1 97.35": 150.99,
+     "threshold (clustered, in-cluster precision check)": 0.0,
+     "matcher chosen": 0.0,
+     "households, golden records, outputs": 148.74
+    },
+    "candidate_pairs": 4875900,
+    "load_seconds": 6.24,
+    "profile_seconds": 13.61,
+    "block_seconds": 37.95,
+    "features_seconds": 18.29,
+    "full_run_seconds": 389.03,
+    "clustered_f1": 97.04
+   },
+   "note": "the commit before Tier 1, run at the same time in the same image"
+  },
+  "after": {
+   "command": "scripts/custmatch_scale.py 100",
+   "wall_seconds": 667.9,
+   "peak_memory_gb": 8.49,
+   "machine": "Modal, 16 cores, 128 GiB",
+   "log_tail": [
+    "{\"copies\": 100, \"records\": 2013400, \"blocking\": \"core\", \"run_candidate_pairs\": 4875900, \"stage_seconds\": {\"load and profile\": 36.97, \"blocking (4,875,900 candidate pairs)\": 89.6, \"forest: cross-fitted clustered F1 97.35\": 93.34, \"threshold (clustered, in-cluster precision check)\": -0.0, \"matcher chosen\": -0.0, \"households, golden records, outputs\": 162.77}, \"candidate_pairs\": 4875900, \"load_seconds\": 7.49, \"profile_seconds\": 17.89, \"block_seconds\": 49.18, \"features_seconds\": 14.53, \"full_run_seconds\": 383.9, \"clustered_f1\": 97.04}"
+   ],
+   "result": {
+    "copies": 100,
+    "records": 2013400,
+    "blocking": "core",
+    "run_candidate_pairs": 4875900,
+    "stage_seconds": {
+     "load and profile": 36.97,
+     "blocking (4,875,900 candidate pairs)": 89.6,
+     "forest: cross-fitted clustered F1 97.35": 93.34,
+     "threshold (clustered, in-cluster precision check)": -0.0,
+     "matcher chosen": -0.0,
+     "households, golden records, outputs": 162.77
+    },
+    "candidate_pairs": 4875900,
+    "load_seconds": 7.49,
+    "profile_seconds": 17.89,
+    "block_seconds": 49.18,
+    "features_seconds": 14.53,
+    "full_run_seconds": 383.9,
+    "clustered_f1": 97.04
+   },
+   "note": "Tier 1 with caches released after scoring"
+  }
+ },
+ "tier1_local_1m": {
+  "what": "1,006,700 records (custmatch_scale 50 copies), pipeline.run, 1,000 labels; the commit before Tier 1 and Tier 1 alternated three times on one laptop; every output identical",
+  "machine": "laptop (Apple silicon)",
+  "before_seconds": [
+   114.6,
+   97.7,
+   89.8
+  ],
+  "after_seconds": [
+   83.8,
+   72.7,
+   72.9
+  ],
+  "before_forest_seconds": [
+   48.38,
+   40.76,
+   36.11
+  ],
+  "after_forest_seconds": [
+   23.99,
+   21.57,
+   21.3
+  ]
  }
 }

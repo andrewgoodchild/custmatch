@@ -879,3 +879,24 @@ def test_full_ncvr_reruns_claims():
     assert abs(new["result"]["clustered"]["f1"] - old["result"]["clustered"]["f1"]) < 1, "the redesign changed accuracy"
     assert fx["result"]["clustered"]["f1"] > new["result"]["clustered"]["f1"]
     assert f"cut peak memory by {100 * (1 - peak(new) / peak(old)):.0f}%" in flat
+
+
+def test_tier1_speedups_match_the_results():
+    """The guide's Tier 1 paragraph quotes results/scale_large.json."""
+    import statistics
+    r = load("scale_large.json")
+    flat = " ".join(GUIDE.split())
+    local = r["tier1_local_1m"]
+    before, after = statistics.median(local["before_seconds"]), statistics.median(local["after_seconds"])
+    assert f"a median of {before:.0f} s before, {after:.0f} s after" in flat
+    a, b = r["scale_10m"], r["scale_10m_tier1"]
+    mins = (a["result"]["full_run_seconds"] / 60, b["result"]["full_run_seconds"] / 60)
+    assert f"{mins[0]:.0f} minutes before, {mins[1]:.0f} after" in flat
+    fa = next(v for k, v in a["result"]["stage_seconds"].items() if k.startswith("forest"))
+    fb = next(v for k, v in b["result"]["stage_seconds"].items() if k.startswith("forest"))
+    assert f"the forest stage {fa:.0f} s to {fb:.0f} s" in flat
+    assert b["result"]["clustered_f1"] == a["result"]["clustered_f1"]
+    side = r["scale_2m_tier1_same_image"]
+    pb, pa = side["before"]["peak_memory_gb"], side["after"]["peak_memory_gb"]
+    assert f"({pb:.1f} to {pa:.1f} GB at two million" in flat
+    assert f"rose about {100 * (pa / pb - 1):.0f}%" in flat

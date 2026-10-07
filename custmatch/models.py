@@ -28,6 +28,24 @@ def factory(cfg, seed=0):
 PREDICT_CHUNK = 500_000
 
 
+SMALL_BATCH = 20_000
+
+
+def _forest_proba(model, X):
+    """A random forest's P(match) for a small batch, tree by tree: predict_proba's thread pool
+    costs more than the work below about 20,000 rows - it was 11.5 s of sleeping in a
+    million-record run, from hundreds of small calls in cross-fitting and the threshold search.
+    The same per-tree class fractions, averaged (the service's real-time matcher does the same)."""
+    import numpy as np
+    X = np.ascontiguousarray(X, dtype=np.float32)
+    total = np.zeros(len(X))
+    for tree in model.estimators_:
+        v = tree.tree_.predict(X)
+        v = v[:, 0, :] if v.ndim == 3 else v
+        total += v[:, 1] / v.sum(axis=1)
+    return total / len(model.estimators_)
+
+
 def p_match(model, X):
     """P(class 1). A model whose training fold held one class has a single probability column.
 
@@ -39,6 +57,8 @@ def p_match(model, X):
         return np.zeros(0)
     if list(model.classes_) != [0, 1] and len(model.classes_) == 1:
         return np.full(len(X), float(list(model.classes_)[0] == 1))
+    if len(X) <= SMALL_BATCH and hasattr(model, "estimators_") and list(model.classes_) == [0, 1]:
+        return _forest_proba(model, X)
     out = np.empty(len(X))
     for s in range(0, len(X), PREDICT_CHUNK):
         proba = model.predict_proba(X[s:s + PREDICT_CHUNK])

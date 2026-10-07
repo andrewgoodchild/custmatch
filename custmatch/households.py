@@ -24,9 +24,10 @@ from collections import Counter, defaultdict
 import numpy as np
 import pandas as pd
 from rapidfuzz.distance import JaroWinkler
+from rapidfuzz.process import cdist
 
 from .core import (FAMILY_MAX, HOUSEHOLD_DIVERSITY, JUNK_DIVERSITY, JUNK_MIN_RECORDS,
-                   name_and_address_diversity, syntactic_junk)
+                   name_and_address_diversity, syntactic_junk_mask)
 
 SUFFIX = {"avenue": "ave", "av": "ave", "street": "st", "str": "st", "drive": "dr", "drv": "dr",
           "road": "rd", "court": "ct", "circle": "cir", "lane": "ln", "place": "pl",
@@ -65,7 +66,7 @@ def profile_by_customer(df, field, customers):
     div, adiv = name_and_address_diversity(rec.n, rec.fn, rec.ln, rec.ln_n, rec.ad, rec.ad_n)
     cdiv, cadiv = name_and_address_diversity(cus.k, cus.fn, cus.ln, cus.ln_n, cus.ad, cus.ad_n)
     n, k = rec.n.to_numpy(), cus.k.to_numpy()
-    syntax = np.array([syntactic_junk(v) for v in rec.index])
+    syntax = syntactic_junk_mask(rec.index)
     junk = syntax | ((n >= JUNK_MIN_RECORDS) & (div > JUNK_DIVERSITY) & ~(adiv <= JUNK_DIVERSITY))
     household = ~junk & (k >= 2) & ((cdiv <= HOUSEHOLD_DIVERSITY) | (cadiv <= 0.5))
     weight = np.where(junk, 0.0, np.where(household, 0.35, 1.0 / (1.0 + np.log1p(n - 1))))
@@ -88,30 +89,36 @@ def _markers(street):
 
 def address_keys(df):
     num = df.addr_number.astype(str).str.strip().str.lstrip("0").to_numpy()
-    st = np.array([canon_street(s) for s in df.addr_street.astype(str)], dtype=object)
-    un = np.array([canon_unit(u) for u in df.addr_unit.astype(str)], dtype=object)
-    by_num = defaultdict(set)
-    for a, s in zip(num, st):
-        if a and s:
-            by_num[a].add(s)
+    st = _map_unique(df.addr_street.astype(str), canon_street)       # each distinct value cleaned once
+    un = _map_unique(df.addr_unit.astype(str), canon_unit)
+    # fuzzy street within one house number: streets merge only with the same first letter and
+    # direction words, so only those are compared - in groups, with rapidfuzz's matrix. Comparing
+    # every pair of a number's streets grew with the square of the file (number 12's streets
+    # grow with it). Pairs are merged in the same order as before, so the result is identical.
+    pairs = pd.DataFrame({"a": num, "s": st})
+    pairs = pairs[(pairs.a != "") & (pairs.s != "")].drop_duplicates()
     rep = {}
-    for a, streets in by_num.items():            # fuzzy street within one house number
+    for a, streets in pairs.groupby("a", sort=False).s:
         streets = sorted(streets)
-        marks = {x: _markers(x) for x in streets}
         parent = {s: s for s in streets}
 
-        def find(x):
+        def find(x, parent=parent):
             while parent[x] != x:
                 parent[x] = parent[parent[x]]
                 x = parent[x]
             return x
-        for x in range(len(streets)):
-            for y in range(x + 1, len(streets)):
-                # a typo, not another street: same direction words (12 n main st is not
-                # 12 s main st) and the same first letter
-                if marks[streets[x]] == marks[streets[y]] and streets[x][0] == streets[y][0] \
-                        and JaroWinkler.similarity(streets[x], streets[y]) >= 0.9:
-                    parent[find(streets[y])] = find(streets[x])
+        groups = defaultdict(list)                  # (first letter, direction words) -> positions
+        for x, s in enumerate(streets):
+            groups[(s[0], _markers(s))].append(x)
+        merges = []
+        for xs in groups.values():
+            if len(xs) < 2:
+                continue
+            sims = cdist([streets[x] for x in xs], [streets[x] for x in xs], scorer=JaroWinkler.similarity, workers=1)
+            for i, j in zip(*np.nonzero(np.triu(sims >= 0.9, k=1))):
+                merges.append((xs[i], xs[j]))
+        for x, y in sorted(merges):                 # the original nested loop's order
+            parent[find(streets[y])] = find(streets[x])
         for s in streets:
             rep[(a, s)] = find(s)
     st = np.array([rep.get((a, s), s) for a, s in zip(num, st)], dtype=object)
@@ -122,6 +129,13 @@ def address_keys(df):
     un = [u if u else (next(iter(units[(a, s)])) if len(units[(a, s)]) == 1 else "")
           for a, s, u in zip(num, st, un)]
     return np.array([f"{a}|{s}|{u}" if a else "" for a, s, u in zip(num, st, un)], dtype=object)
+
+
+def _map_unique(series, fn):
+    """fn applied to each distinct value once, mapped back to every record."""
+    codes, uniq = pd.factorize(series)
+    done = np.array([fn(v) for v in uniq], dtype=object)
+    return done[codes] if len(codes) else np.zeros(0, dtype=object)
 
 
 def assign(df, customers, profiles, postcode_join=False):

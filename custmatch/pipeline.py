@@ -354,6 +354,8 @@ def run(config_path, labels_path, out_dir, seed=0, log=print, model_dir=None, pr
         midx = {(int(a), int(b)): k for k, (a, b) in enumerate(pairs)}
         score = score.astype(float).copy()
         score[[midx[(int(a), int(b))] for a, b in must if (int(a), int(b)) in midx]] = 1.0
+    from .core import clear_caches
+    clear_caches()                                  # scoring is done: free the per-run feature caches
     customers = components(n, pairs, score > th)
     recut = 0
     if cfg.get("max_cluster"):
