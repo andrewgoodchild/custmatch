@@ -42,6 +42,14 @@ hgb, CatBoost, TabPFN and `"auto"`, the `models` extra and with it torch. None b
 enough to justify its install; TabPFN, the best, gained 0.5 on average for a GPU and 7 to 12
 times the run time. Configs naming them are refused or warned.
 
+Added after that review: `"matcher_model": "forest_catboost"`, opt-in with the `catboost` extra
+(`pip install "custmatch[catboost]"`), the forest's and CatBoost's probabilities averaged. Over
+the same six datasets and three label draws it gained +0.41 clustered F1 on average and was
+never more than 0.03 behind on a dataset's mean (historical_50k +1.3; `results/ensemble.json`),
+for runs about 30% longer on files of up to 50,000 records. The forest stays the default. The
+server image takes it with `--build-arg CUSTMATCH_EXTRAS=catboost`; a saved model that needs
+CatBoost where it is not installed now says so instead of failing on the import.
+
 Dependencies: duckdb, jellyfish and kuzu are gone. The opt-in `"blocking": "fixed"/"learned"`
 modes pair records in numpy instead of a DuckDB self-join (identical pairs, about 2 s slower at a
 million records) and use custmatch's own Soundex (identical to jellyfish's on every Latin-script

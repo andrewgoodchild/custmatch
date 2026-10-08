@@ -6,7 +6,9 @@ WORKDIR /app
 COPY pyproject.toml README.md LICENSE NOTICE ./
 COPY custmatch ./custmatch
 COPY server ./server
-RUN pip install --no-cache-dir "pandas>=3" ./ ./server \
+# optional library extras, e.g. --build-arg CUSTMATCH_EXTRAS=catboost for "matcher_model": "forest_catboost"
+ARG CUSTMATCH_EXTRAS=""
+RUN pip install --no-cache-dir "pandas>=3" "./${CUSTMATCH_EXTRAS:+[$CUSTMATCH_EXTRAS]}" ./server \
  && useradd --system --uid 10001 --home-dir /app custmatch && mkdir -p /data && chown custmatch /data
 # third-party name lists, fetched (and checked against their SHA-256) at build time: a container
 # needs no network to match, and the non-root user needs no writable home

@@ -469,7 +469,37 @@ def test_classifier_bakeoff_claims():
     assert 0 < np.mean(diff["tabpfn"]) < 1, "TabPFN's gain is no longer the small one the removal assumed"
     assert f"TabPFN {np.mean(diff['tabpfn']):+.2f} on average and never more than {-min(diff['tabpfn']):.2f} behind" in flat
     from custmatch import models as cm
-    assert cm.MODELS == ("forest",)
+    assert cm.MODELS == ("forest", "forest_catboost")
+
+
+def test_forest_catboost_claims():
+    """docs/guide.md "Which classifier": the forest + CatBoost table and its summary come from
+    ensemble.json; the opt-in model must still gain on average and lose nowhere by much."""
+    import numpy as np
+    flat = _flat(GUIDE)
+    r = load("ensemble.json")
+    models = ["forest", "catboost", "forest_catboost"]
+    names = {"febrl3": "febrl3", "febrl4": "febrl4", "fake_1000": "fake_1000", "synthetic": "synthetic",
+             "au": "Australian, sparse", "historical_50k": "historical_50k"}
+
+    def mean(ds, m, lt):
+        v = [x["f1"] for k, x in r[ds][m].items() if k.startswith(lt)]
+        assert len(v) == 3, (ds, m, lt)
+        return float(np.mean(v))
+    for ds, label in names.items():
+        cells = " | ".join(f"{mean(ds, m, 'random'):.2f} / {mean(ds, m, 'active'):.2f}" for m in models)
+        assert f"| {label} | {cells} |" in flat, ds
+    diff = {m: [mean(d, m, lt) - mean(d, "forest", lt) for d in names for lt in ("random", "active")] for m in models[1:]}
+    for m in models[1:]:
+        assert f"| {np.mean(diff[m]):+.2f} / {min(diff[m]):+.2f} |" in flat, m
+    gain, worst = np.mean(diff["forest_catboost"]), min(diff["forest_catboost"])
+    assert gain > 0.2 and worst > -0.1
+    secs = {m: np.mean([v["seconds"] for ds in r for v in r[ds][m].values()]) for m in ("forest", "forest_catboost")}
+    assert f"| Seconds per run (mean) | {secs['forest']:.0f} | | {secs['forest_catboost']:.0f} |" in flat
+    said = f"{gain:+.2f} clustered F1 on average"
+    for doc in (DOCS / "guide.md", ROOT / "CHANGELOG.md", ROOT / "custmatch/models.py"):
+        text = _flat(doc.read_text())
+        assert said in text and f"never more than {-worst:.2f} behind" in text, doc
 
 
 def test_native_script_and_correlation_clustering_claims():
@@ -911,3 +941,39 @@ def test_tier2_speedups_match_the_results():
     assert f"took {c['result']['full_run_seconds'] / 60:.0f} minutes, the last stage {last(c):.0f} s (from {last(a):.0f} s" in flat
     assert f"peak memory back to {c['peak_memory_gb']:.1f} GB" in flat
     assert c["result"]["clustered_f1"] == a["result"]["clustered_f1"]
+
+
+def test_head_to_head_and_home_data_claims():
+    """docs/guide.md "Compared with other open-source tools" and the README rows: custmatch,
+    Splink 5 and dedupe from head_to_head.json and home_data_benchmark.json."""
+    import numpy as np
+    flat, readme = _flat(GUIDE), _flat(README)
+    h = load("head_to_head.json")
+    big, small = h["copies_50"], h["copies_1"]
+    c, sp = big["custmatch"], big["splink_m_from_labels_capped"]
+    assert (f"| {c['clustered']['f1']:.2f} / {c['wall_seconds']:.1f} / {c['peak_memory_gb']:.2f} GB | "
+            f"Splink 5, large blocks skipped: {sp['clustered']['f1']:.2f} / {sp['splink_seconds']:.1f} / "
+            f"{sp['peak_memory_gb']:.2f} GB |") in readme
+    for key, label in (("m_from_labels_capped", "Splink, blocks over 60 records skipped, m from labels"),
+                       ("em_capped", "Splink, blocks over 60 records skipped, EM"),
+                       ("m_from_labels", "Splink, blocking as above with no cap, m from labels"),
+                       ("em", "Splink, blocking as above with no cap, EM")):
+        r = big[f"splink_{key}"]
+        assert (f"| {label} | {r['splink_seconds']:.1f} | {r['peak_memory_gb']:.2f} GB | "
+                f"{r['candidate_pairs_above_0.001'] / 1e6:.1f} M | {r['clustered']['precision']:.2f} | "
+                f"{r['clustered']['recall']:.2f} | {r['clustered']['f1']:.2f} |") in flat, key
+    assert c["clustered"]["f1"] - max(v["clustered"]["f1"] for k, v in big.items() if k.startswith("splink_") and isinstance(v, dict)) > 15
+    d = small["dedupe"]
+    assert (f"| {small['custmatch']['clustered']['f1']:.2f} / {small['custmatch']['wall_seconds']:.1f} / "
+            f"{small['custmatch']['peak_memory_gb']:.2f} GB | dedupe: {d['clustered']['f1']:.2f} / "
+            f"{d['dedupe_seconds']:.0f} / {d['peak_memory_gb']:.1f} GB |") in readme
+    assert f"it scored {d['clustered']['f1']:.2f} against custmatch's {small['custmatch']['clustered']['f1']:.2f}" in flat
+
+    r = load("home_data_benchmark.json")
+    for ds in ("fake_1000", "febrl3", "febrl4", "historical_50k", "dedupe_csv_example", "dedupe_patent_example"):
+        runs = [r[ds][k]["f1"] for k in ("dedupe", "dedupe_run2", "dedupe_run3")]
+        cell = f"{np.mean(runs):.2f}" + (f" ({min(runs):.2f}-{max(runs):.2f})" if len(set(runs)) > 1 else "")
+        row = next(line for line in GUIDE.splitlines() if line.startswith(f"| {ds.removeprefix('dedupe_')} ("))
+        assert f"{r[ds]['custmatch_1000']['f1']:.2f}" in row and cell in row.replace("**", ""), (ds, row)
+        splink = r[ds] if ds.startswith("dedupe_") else load("splink_datasets_benchmark.json")[ds]
+        assert f"{splink['splink_from_labels']['f1']:.2f}" in row, ds

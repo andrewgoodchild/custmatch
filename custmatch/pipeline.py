@@ -220,9 +220,8 @@ def run(config_path, labels_path, out_dir, seed=0, log=print, model_dir=None, pr
     fopts = schema.feature_options_for(df, cfg)
     saved = None
     if model_dir is not None:
-        import pickle
-        with open(Path(model_dir) / incremental.STATE / "model.pkl", "rb") as f:
-            saved = pickle.load(f)
+        from .models import load_model
+        saved = load_model(Path(model_dir) / incremental.STATE)
         if saved["matcher"] != "forest":
             raise io.ConfigError("--model: the saved run used Ditto, which this version no longer has; rerun with labels")
     if labels_path is not None:
@@ -285,12 +284,13 @@ def run(config_path, labels_path, out_dir, seed=0, log=print, model_dir=None, pr
         return {"final": final, "prob": prob, "predict": predict, "th": th, "held_out": held_out}
 
     names = [cfg.get("matcher_model", "forest")]
-    try:
-        factory(cfg, seed)
-    except ValueError as e:                       # an unknown or removed model: say so before fitting
-        raise io.ConfigError(str(e)) from None
     if saved is not None:
         names = []                                # the saved model is reused, not refitted
+    else:
+        try:
+            factory(cfg, seed)
+        except ValueError as e:                   # an unknown or removed model: say so before fitting
+            raise io.ConfigError(str(e)) from None
     fits, model_choice = {}, None
     for name in names:
         fits[name] = fit_matcher(factory(cfg | {"matcher_model": name}, seed))

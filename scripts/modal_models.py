@@ -32,7 +32,9 @@ import modal
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "results/model_review.json"
 DATASETS = ["febrl3", "febrl4", "fake_1000", "synthetic", "au", "historical_50k"]
-CPU_MODELS = ["forest", "forest_match_weight", "hgb", "extratrees", "lightgbm", "xgboost", "catboost"]
+CPU_MODELS = ["forest", "forest_match_weight", "hgb", "extratrees", "lightgbm", "xgboost", "catboost",
+              "forest_catboost"]
+# "forest_catboost": shipped in custmatch (opt-in), the forest's and CatBoost's P(match) averaged
 # "forest_match_weight": the forest with "match_weight_feature": true (custmatch/matchweight.py)
 GPU_MODELS = ["tabpfn", "tabicl"]
 

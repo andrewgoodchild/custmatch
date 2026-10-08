@@ -57,6 +57,8 @@ from fastapi import Query
 from pydantic import BaseModel, Field
 from sqlalchemy import func, insert, select
 
+from custmatch.io import ConfigError
+
 from . import auth, db
 from . import health as health_checks
 from .db import as_json as _json
@@ -185,11 +187,14 @@ def create_app(eng, require_keys=None):
         with load_lock:
             m = state["matcher"]
             if m is None or m.run_id != run["id"]:
-                if m is None:
-                    state["matcher"] = m = Matcher(eng, run, holder=holder)
-                else:                                    # no write on the old one may land between its
-                    with m.lock:                         # last write and the new one's reading of them
+                try:
+                    if m is None:
                         state["matcher"] = m = Matcher(eng, run, holder=holder)
+                    else:                                # no write on the old one may land between its
+                        with m.lock:                     # last write and the new one's reading of them
+                            state["matcher"] = m = Matcher(eng, run, holder=holder)
+                except ConfigError as e:                 # e.g. a model this install cannot load
+                    raise HTTPException(503, str(e)) from None
         return m
 
     def need_run():

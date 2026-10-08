@@ -28,6 +28,8 @@ jobs:
         run: custmatch run examples/demo/config.json --labels examples/demo/labels.csv --out demo_out
       - name: Tests
         run: pytest -q
+      - name: The opt-in forest + CatBoost model, with its extra installed
+        run: pip install -e '.[catboost]' && pytest -q -k "forest_catboost"
 
   server:
     runs-on: ubuntu-latest
@@ -43,7 +45,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install the library and the service
-        run: pip install -e '.[test]' -e './server[test]'
+        run: pip install -e '.[test,catboost]' -e './server[test]'
       - name: Service tests (SQLite)
         run: pytest -q tests/test_server_smoke.py tests/test_server_rules.py tests/test_server_ops.py tests/test_server_steward.py
       - name: Service tests (Postgres)

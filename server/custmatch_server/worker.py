@@ -38,7 +38,8 @@ def _importance(state):
 
     from custmatch.core import feature_names
     from custmatch import schema
-    model = pd.read_pickle(state / "model.pkl")["forest"]
+    from custmatch.models import load_model
+    model = load_model(state)["forest"]
     if not hasattr(model, "feature_importances_"):
         return {}
     cfg = json.loads((state / "config.json").read_text())

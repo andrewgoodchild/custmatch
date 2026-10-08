@@ -20,6 +20,9 @@ uv venv --python 3.11 .venv
 uv pip install --python .venv/bin/python -e .
 ```
 
+One opt-in model needs an extra: `uv pip install --python .venv/bin/python -e ".[catboost]"`
+for `"matcher_model": "forest_catboost"` ("Which classifier" below).
+
 custmatch ships no third-party data. The first run downloads the US nickname list
 (carltonnorthern/nicknames, Apache 2.0; 78 KB, pinned and checksum-checked) into
 `~/.cache/custmatch`, or the folder `CUSTMATCH_DATA` names. Offline, copy `nicknames.csv` there
@@ -131,7 +134,7 @@ true matches differ in date of birth. Each extra field must also be mapped in `c
 `max_block` (default 60) is the size above which a block is skipped as a hub; raise it when a
 large block is a legitimately common value such as a city, not a junk contact.
 
-**Two matcher options.**
+**Three matcher options.**
 
 - `"rich_features"` (on by default): nine more comparisons for names and dates that drift -
   how rare an agreeing name is, first and last name swapped, matching initials, and graded dates
@@ -142,6 +145,14 @@ large block is a legitimately common value such as a city, not a junk contact.
   on all the candidate pairs, as one more input for the forest (see "A match weight of
   custmatch's own" below). It helps most where labels are thin, but costs the web-sign-up
   scenario (a first name and an email only). It replaces the Splink feature, removed in 0.1.0.
+- `"matcher_model": "forest_catboost"` (opt-in; `pip install "custmatch[catboost]"`): the
+  forest's and CatBoost's match probabilities averaged. +0.41 clustered F1 on average over six
+  datasets, never more than 0.03 behind on a dataset's mean; the gains are on the hard files -
+  historical_50k +1.3, a sparse file +1.8 with random labels - for runs about 30% longer (on
+  files of up to 50,000 records) and a 100 MB dependency. The
+  service's score breakdown (the waterfall) is for the forest alone, so it is not shown with this
+  model; feature importances are. The server image includes it only when built with
+  `CUSTMATCH_EXTRAS=catboost` (server/README.md). See "Which classifier" below.
 
 **Placeholder names and addresses.** `"placeholders": true` blanks values typed to get past a
 mandatory field - "john doe", "test test", "unknown", "123 main st", "1 test st", house number 0 -
@@ -1184,7 +1195,8 @@ as sharing one when merging households on a shared contact.
 
 ## Which classifier
 
-The random forest (scikit-learn, 300 trees) is custmatch's only pairwise classifier. Until 0.1.0
+The random forest (scikit-learn, 300 trees) is custmatch's default pairwise classifier; the
+one alternative is the forest averaged with CatBoost (below). Until 0.1.0
 `"matcher_model"` also offered histogram gradient boosting (`"hgb"`), CatBoost, TabPFN v2 (a
 tabular foundation model that needs torch and a GPU) and `"auto"` (fit several, keep the best
 cross-fitted estimate). A review on six datasets removed them: each model trained on the same
@@ -1214,16 +1226,105 @@ random labels (fake_1000 +2.42, historical_50k +1.44) - but half a point on aver
 torch, a GPU and runs 7 to 12 times as long; TabICL gains a little more on average and loses
 1.60 on the sparse file with active labels. An earlier bake-off on a laptop
 (`scripts/matcher_bakeoff.py`, the threshold rule before 0.1.0, TabPFN with one ensemble member)
-reached the same picture: no model won everywhere. The forest stays, alone; a config naming a
-removed model is refused with a message saying so.
+reached the same picture: no model won everywhere. The forest stays the default; a config naming
+a removed model is refused with a message saying so.
+
+**The forest and CatBoost, averaged** (`"matcher_model": "forest_catboost"`, opt-in). Bagged
+trees and boosted trees make different mistakes, so their average can beat both. The same review
+setup - six datasets, the same label files, three draws of each kind, on Modal
+(`scripts/modal_models.py --models forest,catboost,forest_catboost --out results/ensemble.json`)
+- with the forest and CatBoost rerun alongside, on the current code. Clustered F1, random /
+active labels:
+
+| Dataset | Forest | CatBoost | Forest + CatBoost |
+| --- | --- | --- | --- |
+| febrl3 | 99.62 / 99.99 | 99.60 / 99.99 | 99.59 / 99.99 |
+| febrl4 | 99.90 / 99.99 | 99.94 / 99.99 | 99.91 / 99.99 |
+| fake_1000 | 92.66 / 99.05 | 91.54 / 99.03 | 92.97 / 99.03 |
+| synthetic | 97.54 / 98.96 | 97.49 / 98.54 | 97.61 / 98.93 |
+| Australian, sparse | 71.73 / 81.49 | 71.62 / 81.83 | 73.53 / 81.65 |
+| historical_50k | 87.45 / 88.10 | 88.60 / 89.55 | 88.74 / 89.45 |
+| Mean / worst against the forest | | +0.10 / -1.12 | +0.41 / -0.03 |
+| Seconds per run (mean) | 18 | | 23 |
+
+The average gains +0.41 clustered F1 on average and is never more than 0.03 behind the forest
+on a dataset's mean (single draws go to -0.26 on febrl3 and -0.76 on the sparse file); it
+gained on historical_50k in all six draws (+0.96 to +1.71). The sparse file's gain varies
+between draws (-0.76 to +3.54), so its size is less certain than its sign. The active labels
+were chosen by the forest, which if anything favours the forest. It stays opt-in because it
+costs a 100 MB dependency and about 30% more run time, it has not yet been timed at a million
+records, and the service's per-feature score breakdown covers the forest only.
 
 ## Compared with other open-source tools
 
-A feature comparison as of 2026-09-26 (not a benchmark; only Splink was run in this study).
+A feature comparison as of 2026-09-26; Splink and dedupe were also run, below. Zingg was not.
 custmatch is the only one of these that tunes its threshold on the clustered result, and the
 only one with built-in household and junk-contact handling. Since this comparison it has gained
 active learning, per-link explanations, incremental matching and a million-record run; it still
 lacks a no-labels start and distributed scale.
+
+**At a million records, against Splink 5** (`scripts/head_to_head.py --copies 50`,
+`results/head_to_head.json`). The synthetic customer file copied 50 times (1,006,700 records),
+one laptop (Apple silicon, 16 GB), one tool at a time, the same 1,000 labels. Splink 5.0.0 on
+DuckDB, configured as its documentation recommends: blocking rules mirroring custmatch's keys,
+name and email comparisons with term-frequency adjustment, u by random sampling, m by EM or
+from half the labels, the threshold chosen on the labels, Splink's own clustering. Splink's time
+is its own training, prediction and clustering, not loading or writing results:
+
+| 1,006,700 records | Seconds | Peak memory | Candidate pairs | Precision | Recall | Clustered F1 |
+| --- | --- | --- | --- | --- | --- | --- |
+| custmatch (the whole run: also households, golden records, outputs) | 71.0 | 3.64 GB | 2.4 M | 98.22 | 97.75 | **97.99** |
+| Splink, blocks over 60 records skipped, m from labels | **21.6** | 5.96 GB | 14.5 M | 79.75 | 78.03 | 78.88 |
+| Splink, blocks over 60 records skipped, EM | 37.0 | 5.70 GB | 14.5 M | 75.28 | 71.16 | 73.16 |
+| Splink, blocking as above with no cap, m from labels | 503.7 | 5.59 GB | 24.7 M | 66.47 | 78.03 | 71.79 |
+| Splink, blocking as above with no cap, EM | 531.5 | 5.33 GB | 24.8 M | 75.28 | 71.16 | 73.16 |
+
+Without a cap, placeholder contacts (`a@a.com`, `9999999999`, each on about 20,000 records)
+give Splink's email and phone rules 2.4 billion comparisons, and DuckDB spills to disk. Skipping
+those blocks - what checking Splink's `n_largest_blocks` suggests - makes it the faster tool:
+22 seconds against custmatch's 38 for loading, blocking and the forest (the rest of custmatch's
+71 is households, golden records and outputs, which Splink does not produce). custmatch is 19
+points more accurate, on both precision and recall: Splink's model cannot discount shared
+household values and placeholders, which this file is full of. At 20,134 records (one copy) the
+gap was 13 points (97.38 against 84.19) and the two took 5.4 and 4.4 seconds.
+
+**On each other's home data, with dedupe** (`scripts/home_data_benchmark.py`,
+`results/home_data_benchmark.json`). Splink's four bundled datasets and dedupe's two examples
+(github.com/dedupeio/dedupe-examples). All three tools learn from the same labelled pairs
+(custmatch's sampler, seed 1, answered from the truth). dedupe 3.0.3 trains on them through its
+training file - not its interactive console - and clusters at its documented threshold, 0.5; it
+uses its examples' settings on its own data and fields mirroring Splink's comparisons on
+Splink's. It samples at random without a seed, so it ran three times: the mean, and the range
+where runs differed. Splink uses its documented settings on its own data
+(`scripts/splink_datasets_benchmark.py`, the threshold from the labels) and plain string
+comparisons on dedupe's, which document none. custmatch uses its defaults. Clustered F1:
+
+| Dataset | Records | custmatch | Splink | dedupe (3 runs) |
+| --- | --- | --- | --- | --- |
+| fake_1000 (Splink's) | 1,000 | 87.11 | 58.36; **92.52** with its tutorial's looser blocking | 70.26 (70.12-70.53) |
+| febrl3 (Splink's) | 5,000 | 99.42 | **99.63** | 98.11 |
+| febrl4 (Splink's) | 10,000 | **99.84** | 99.83 | 99.11 |
+| historical_50k (Splink's) | 50,578 | **87.02** | 76.82; 82.79 at its documented threshold | 80.02 (77.51-81.43) |
+| csv_example (dedupe's: childcare sites) | 3,337 | 86.95 | 64.59 | **91.37** (86.72-93.70) |
+| patent_example (dedupe's: patent applicants) | 2,379 | 6.93 | **80.19** | 49.66 |
+
+dedupe's two examples hold organisations, not people: custmatch reads the organisation's name as
+a surname, with no first name. On the patent file it fails by design - one applicant has 676
+records, and custmatch skips blocks over 60 and splits customers over 30, so it found 3.6% of
+the true pairs. Splink, which has neither limit, wins there; dedupe wins on its childcare sites.
+On people, custmatch leads on the noisy and dense files and the three are close on the febrl
+sets. dedupe's errors are missed matches - its precision was 96.9 to 100 everywhere, its recall
+as low as 33.0 at the default threshold.
+
+dedupe is the closest rival on accuracy and much the slowest: on the synthetic customer file at
+20,134 records it scored **97.75** against custmatch's 97.38, in 499 seconds and 8.5 GB
+against 5.4 seconds and 0.35 GB, and its peak memory was 4.0 to 9.2 GB on the six datasets of
+1,000 to 50,578 records. A million records was not attempted on a 16 GB laptop.
+
+Caveats. The synthetic file was generated for this project, so its difficulties - placeholders,
+households, sparse records - are the ones custmatch was designed around. An expert could
+configure Splink or dedupe better than these documented setups, and the configurations are in
+the scripts for anyone to improve. custmatch and Splink ran once per dataset, on one label draw.
 
 **Benchmarked against Splink** on the same synthetic file, scored identically
 (`scripts/splink_vs_custmatch.py`), clustered F1:

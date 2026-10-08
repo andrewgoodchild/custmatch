@@ -19,7 +19,7 @@ services:
     environment: {POSTGRES_USER: custmatch, POSTGRES_PASSWORD: "${CUSTMATCH_DB_PASSWORD:-custmatch}", POSTGRES_DB: custmatch}
     healthcheck: {test: ["CMD", "pg_isready", "-U", "custmatch"], interval: 2s, retries: 30}
   api:
-    build: {context: .., dockerfile: server/Dockerfile}
+    build: {context: .., dockerfile: server/Dockerfile, args: {CUSTMATCH_EXTRAS: "${CUSTMATCH_EXTRAS:-}"}}
     environment: &env
       CUSTMATCH_DB_URL: postgresql+psycopg://custmatch:${CUSTMATCH_DB_PASSWORD:-custmatch}@db/custmatch
       CUSTMATCH_DATA_DIR: /data
@@ -28,7 +28,7 @@ services:
     depends_on: {db: {condition: service_healthy}}
     restart: unless-stopped
   batch:
-    build: {context: .., dockerfile: server/Dockerfile}
+    build: {context: .., dockerfile: server/Dockerfile, args: {CUSTMATCH_EXTRAS: "${CUSTMATCH_EXTRAS:-}"}}
     environment: *env
     volumes: [runs:/data, ../examples/demo:/demo:ro]
     # the demo: load each source (a full load), then a batch run over the database
@@ -40,7 +40,7 @@ services:
     depends_on: {db: {condition: service_healthy}}
     profiles: [batch]
   scheduler:
-    build: {context: .., dockerfile: server/Dockerfile}
+    build: {context: .., dockerfile: server/Dockerfile, args: {CUSTMATCH_EXTRAS: "${CUSTMATCH_EXTRAS:-}"}}
     environment:
       <<: *env
       # CUSTMATCH_ALERT_WEBHOOK: https://hooks.slack.com/services/...   (alerts; any URL taking a JSON POST)

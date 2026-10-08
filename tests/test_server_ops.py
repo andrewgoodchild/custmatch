@@ -117,3 +117,27 @@ def test_batch_times_and_files_still_being_written(server_path, tmp_path):
     pd.DataFrame({"record_id": ["1"]}).to_csv(f, index=False)
     assert sch.ready_files() == []                                      # first sight: maybe still being written
     assert sch.ready_files() == [f]                                     # same size a poll later: ready
+
+
+def test_a_forest_catboost_run_serves_scores_and_importances(server_path, tmp_path):
+    """The opt-in ensemble through the service's model paths: real-time scoring, the importances
+    the dashboard shows, and no per-feature breakdown (that is the forest's alone)."""
+    pytest.importorskip("catboost")
+    import numpy as np
+    from custmatch_server import worker
+    from custmatch_server.matcher import small_proba
+
+    from custmatch import pipeline
+    from custmatch.models import load_model, p_match
+    cfg = json.loads((DEMO / "config.json").read_text()) | {"matcher_model": "forest_catboost"}
+    for s in cfg["sources"]:
+        s["path"] = str(DEMO / s["path"])
+    (tmp_path / "config.json").write_text(json.dumps(cfg))
+    pipeline.run(tmp_path / "config.json", DEMO / "labels.csv", tmp_path / "out", log=lambda *_: None)
+    state = tmp_path / "out" / "state"
+    model = load_model(state)["forest"]
+    X = np.random.default_rng(0).random((5, model.models[0].n_features_in_))
+    assert np.allclose(small_proba(model, X), p_match(model, X))
+    imp = worker._importance(state)
+    assert imp and abs(sum(imp.values()) - 1) < 0.01
+    assert not hasattr(model, "estimators_")              # the dashboard shows no waterfall for it

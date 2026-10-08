@@ -24,6 +24,7 @@ Issues = "https://github.com/andrewgoodchild/custmatch/issues"
 
 [project.optional-dependencies]
 test = ["pytest", "tomli; python_version < '3.11'"]
+catboost = ["catboost>=1.2"]
 
 [project.scripts]
 custmatch = "custmatch.cli:main"

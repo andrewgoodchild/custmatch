@@ -137,18 +137,16 @@ def why(state_dir, a, b):
     blocking ever compared them (and which shared keys were skipped as oversized blocks), the
     evidence and score against the threshold, overrides, and the customers they ended up in."""
     import json
-    import pickle
     from pathlib import Path
     from . import io, schema, stewardship
     from .blocking import candidates_for
     from .core import MAX_BLOCK, features, profile_contacts
-    from .models import p_match
+    from .models import load_model, p_match
     state = Path(state_dir) / "state"
     df = pd.read_parquet(state / "records.parquet")
     customer = df.pop("_customer").to_numpy()
     cfg = json.loads((state / "config.json").read_text())
-    with open(state / "model.pkl", "rb") as f:
-        model = pickle.load(f)
+    model = load_model(state)
     keys = io.key(df)
     pos = {k: i for i, k in enumerate(keys)}
     for k in (a, b):

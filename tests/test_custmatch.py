@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from custmatch import io, labels, pipeline
+from custmatch import explain, incremental, io, labels, pipeline
 from custmatch.core import partition_scores
 
 FIRST = ["anna", "ben", "carla", "david", "erin", "frank", "grace", "henry", "iris", "jack",
@@ -123,6 +123,62 @@ def test_run_end_to_end(world):
     assert "test@test.com" in junk and "1111111111" in junk
     g = pd.read_csv(tmp / "out" / "golden_records.csv", dtype=str)
     assert len(g) == s["customers"] and g.customer_id.is_unique
+
+
+def test_forest_catboost_runs_end_to_end_and_reuses_its_saved_model(world):
+    pytest.importorskip("catboost")
+    tmp, truth, _ = world
+    all_candidate_labels(tmp, truth, tmp / "labels.csv")
+    cfg = json.loads((tmp / "config.json").read_text()) | {"matcher_model": "forest_catboost"}
+    (tmp / "ensemble.json").write_text(json.dumps(cfg))
+    s = pipeline.run(tmp / "ensemble.json", tmp / "labels.csv", tmp / "out_e", log=lambda *_: None)
+    assert s["matcher_model"] == "forest_catboost"
+    c = pd.read_csv(tmp / "out_e" / "clusters.csv", dtype=str)
+    pid = np.array([truth[f"{a}:{b}"] for a, b in zip(c.source, c.record_id)])
+    _, sizes = np.unique(pid, return_counts=True)
+    assert partition_scores(c.customer_id.to_numpy(), pid, float(np.sum(sizes * (sizes - 1) / 2)))["f1"] > 95
+    again = pipeline.run(tmp / "ensemble.json", None, tmp / "out_e2", log=lambda *_: None, model_dir=tmp / "out_e")
+    assert again["threshold"] == s["threshold"] and again["customers"] == s["customers"]
+    a, b = (f"{x}:{y}" for x, y in zip(c.source[:2], c.record_id[:2]))
+    assert 0 <= explain.why(tmp / "out_e", a, b)["score"] <= 1
+    added = incremental.add(tmp / "out_e", tmp / "ensemble.json", tmp / "out_e3")   # every record again, unchanged
+    after = pd.read_csv(tmp / "out_e3" / "clusters.csv", dtype=str)
+    assert added["new_records"] == 0 and len(after) == len(c)
+
+
+def test_forest_catboost_single_class_fold_predicts_that_class():
+    pytest.importorskip("catboost")
+    from custmatch.models import factory, p_match
+    X = np.random.default_rng(0).random((20, 4))
+    m = factory({"matcher_model": "forest_catboost"})().fit(X, np.ones(20, int))
+    assert p_match(m, X).tolist() == [1.0] * 20 and m.predict_proba(X)[:, 1].tolist() == [1.0] * 20
+    assert not hasattr(m, "feature_importances_")          # nothing was fitted
+
+
+def test_a_saved_catboost_model_without_catboost_says_how_to_install(world, monkeypatch):
+    pytest.importorskip("catboost")
+    import pickle
+    import sys
+
+    from custmatch.models import factory, load_model
+    X = np.random.default_rng(0).random((40, 4)); y = (X[:, 0] > .5).astype(int)
+    state = world[0] / "cb_state"
+    state.mkdir()
+    (state / "model.pkl").write_bytes(pickle.dumps({"forest": factory({"matcher_model": "forest_catboost"})().fit(X, y)}))
+    for name in [m for m in sys.modules if m == "catboost" or m.startswith("catboost.")]:
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.setitem(sys.modules, "catboost", None)
+    with pytest.raises(io.ConfigError, match=r"custmatch\[catboost\]"):
+        load_model(state)
+
+
+def test_forest_catboost_without_catboost_says_how_to_install(monkeypatch):
+    import sys
+
+    from custmatch.models import factory
+    monkeypatch.setitem(sys.modules, "catboost", None)
+    with pytest.raises(ValueError, match=r"custmatch\[catboost\]"):
+        factory({"matcher_model": "forest_catboost"})
 
 
 def test_threshold_is_chosen_after_clustering(world):
@@ -392,6 +448,7 @@ def test_match_weight_feature_run_add_and_explain(world):
     """With "match_weight_feature" the saved model scores new pairs in `add` and in `explain`;
     a saved run that used the removed Splink feature is refused with a clear message."""
     import pickle
+
     from custmatch import explain, incremental
     tmp, truth, _ = world
     _split(tmp)
@@ -625,9 +682,11 @@ def test_blank_addresses_do_not_make_a_junk_email_look_like_a_household():
     assert cust["na@na.com"][0] == "junk" and cust["wu@mail.com"][0] == "household"
 
 
-@pytest.mark.parametrize("name", ["forest"])
+@pytest.mark.parametrize("name", ["forest", "forest_catboost"])
 def test_every_matcher_model_gives_probabilities(name):
     from custmatch.models import factory
+    if name == "forest_catboost":
+        pytest.importorskip("catboost")
     rng = np.random.default_rng(0)
     X = rng.normal(size=(200, 6)); y = (X[:, 0] > 0).astype(int)
     p = factory({"matcher_model": name})().fit(X, y).predict_proba(X)[:, 1]
@@ -750,6 +809,7 @@ def test_add_blanks_placeholders_when_the_run_did(world, tmp_path):
 
 def test_add_respects_the_saved_threshold_and_max_cluster(world, tmp_path):
     import pickle
+
     from custmatch import incremental
     tmp, truth = _world_copy(world, tmp_path, {"max_cluster": 2})
     _labels_from_truth(tmp / "config.json", truth, tmp / "labels.csv")
@@ -1608,7 +1668,7 @@ def test_lsh_blocking_with_fixed_blocking_is_a_config_error(world, tmp_path):
 
 
 def test_contact_safety_never_uses_junk_and_survivorship_keeps_addresses_whole():
-    from custmatch.golden import safe_contacts, build_golden
+    from custmatch.golden import build_golden, safe_contacts
     df = pd.DataFrame({"source": ["a"], "email": ["test@test.com"], "phone": [""]})
     _, pr = safe_contacts(df, np.array([0]), np.zeros((0, 2)), "most_complete",
                           classes={"email": {"test@test.com": ("junk", 0.0)}})

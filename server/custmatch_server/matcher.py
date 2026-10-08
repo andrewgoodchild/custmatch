@@ -32,7 +32,7 @@ from sqlalchemy import insert, select
 
 from custmatch import io, schema, stewardship
 from custmatch.core import _hash_strings, blocking_hashes, features, profile_contacts, record_arrays
-from custmatch.models import p_match
+from custmatch.models import load_model, p_match
 
 from . import db, loader
 from .schema import overrides, realtime_merges, realtime_moves, realtime_records, source_records, steward_log
@@ -135,7 +135,7 @@ class Matcher:
             # the model is a pickle: loading one from elsewhere would run whatever it holds
             raise PermissionError(f"run {run['id']}'s files are outside CUSTMATCH_DATA_DIR: not loaded")
         st = result / "state"
-        self.model = pd.read_pickle(st / "model.pkl")
+        self.model = load_model(st)
         self.cfg = json.loads((st / "config.json").read_text())
         self.base_dir = result.parent / "inputs"
         rec = _one_chunk(pd.read_parquet(st / "records.parquet"))

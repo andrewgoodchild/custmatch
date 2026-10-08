@@ -24,6 +24,7 @@ import pandas as pd
 from . import explain, identity, io, monitor, schema
 from .core import features, profile_contacts
 from .golden import build_golden
+from .models import load_model
 
 STATE = "state"
 
@@ -79,8 +80,7 @@ def add(state_dir, new_config, out_dir, delete=None):
     state = Path(state_dir) / STATE
     if not state.exists():
         raise io.ConfigError(f"no saved state in {state_dir}: run `custmatch run` there first")
-    with open(state / "model.pkl", "rb") as f:
-        model = pickle.load(f)
+    model = load_model(state)
     if model.get("splink_model") or json.loads((state / "config.json").read_text()).get("splink_feature"):
         raise io.ConfigError("the saved run used the Splink feature, which this version no longer has - "
                              "rerun `custmatch run` over all records (\"match_weight_feature\" replaces it)")

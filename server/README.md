@@ -43,6 +43,11 @@ docker compose -f server/docker-compose.yml up -d scheduler
 
 Then open http://localhost:8765/dashboard and paste a key with the `steward` (or `admin`) role.
 
+The image holds the library's default model only. For the opt-in `"matcher_model":
+"forest_catboost"` (docs/guide.md "Which classifier"), build it with CatBoost: `CUSTMATCH_EXTRAS=catboost
+docker compose -f server/docker-compose.yml build`, or `docker build --build-arg CUSTMATCH_EXTRAS=catboost
+...`. A run trained with it cannot be served by an image without it; the API says so.
+
 For production, run the same image three ways (API, scheduler, and Postgres you already manage)
 on whatever runs containers for you, with your config and labels mounted where the commands
 point. Without Docker: `pip install ./ ./server` from the repository.

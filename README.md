@@ -30,10 +30,15 @@ was measured; the research is in this repo.
 | For contacting people, `"min_precision": 0.97`: records sent to someone else's email, many / few sign-ups | **0.05% / 0.08%** | CDP tuned for precision: 0.58% / 0.94% - while finding about 6 to 10 points more matches |
 | Couples who separate: the leaver's new records merged with the ex | **0.4%** | CDP-style, tuned: 3.8% |
 | North Carolina voters (names and places only), 200,000 people, 3 draws: clustered F1 | **95.6 (94.7-96.2)** | Splink, given the same labels: 93.9 |
+| The synthetic file copied to 1,006,700 records, one laptop: clustered F1 / seconds / peak memory | **97.99** / 71.0 / **3.64 GB** | Splink 5, large blocks skipped: 78.88 / **21.6** / 5.96 GB |
+| The synthetic file, 20,134 records: clustered F1 / seconds / peak memory | 97.38 / **5.4** / **0.35 GB** | dedupe: **97.75** / 499 / 8.5 GB |
 
 The advantage is largest where customer-data problems exist; on clean, name-only data such as
 the voter file the two are close, and Splink there learned from labels custmatch's own model
-chose. The Australian rows are three
+chose. Splink is faster once its large blocks are skipped; dedupe matches custmatch's accuracy
+on the customer file but is about 90 times slower. On the other tools' own datasets custmatch
+leads on noisy person data and loses on organisations, which it was not built for
+(docs/guide.md "Compared with other open-source tools"). The Australian rows are three
 independently generated populations, against a CDP tuned on the truth - generous to it
 (docs/guide.md "Reassessed for marketing"). Three conditions:
 
