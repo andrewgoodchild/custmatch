@@ -340,7 +340,7 @@
    "clusters": 1352,
    "largest_cluster": 52,
    "adjusted_rand": 0.0625,
-   "seconds": 2.9
+   "seconds": 3.0
   },
   "splink_from_labels": {
    "precision": 98.41,
@@ -408,6 +408,28 @@
    "threshold": 0.5,
    "peak_memory_gb": 5.9,
    "wall_seconds": 104.0
+  },
+  "custmatch_1000_max_block_300": {
+   "precision": 99.04,
+   "recall": 77.98,
+   "f1": 87.26,
+   "clusters": 292,
+   "largest_cluster": 599,
+   "adjusted_rand": 0.8598,
+   "config": {
+    "max_block": 300
+   }
+  },
+  "custmatch_1000_fixed_blocking": {
+   "precision": 98.78,
+   "recall": 7.6,
+   "f1": 14.12,
+   "clusters": 926,
+   "largest_cluster": 75,
+   "adjusted_rand": 0.1282,
+   "config": {
+    "blocking": "fixed"
+   }
   }
  }
 }

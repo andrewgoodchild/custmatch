@@ -1306,12 +1306,17 @@ comparisons on dedupe's, which document none. custmatch uses its defaults. Clust
 | febrl4 (Splink's) | 10,000 | **99.84** | 99.83 | 99.11 |
 | historical_50k (Splink's) | 50,578 | **87.02** | 76.82; 82.79 at its documented threshold | 80.02 (77.51-81.43) |
 | csv_example (dedupe's: childcare sites) | 3,337 | 86.95 | 64.59 | **91.37** (86.72-93.70) |
-| patent_example (dedupe's: patent applicants) | 2,379 | 6.93 | **80.19** | 49.66 |
+| patent_example (dedupe's: patent applicants) | 2,379 | 6.93; **87.26** with `"max_block": 300`, as its warning advised | 80.19 | 49.66 |
 
 dedupe's two examples hold organisations, not people: custmatch reads the organisation's name as
-a surname, with no first name. On the patent file it fails by design - one applicant has 676
-records, and custmatch skips blocks over 60 and splits customers over 30, so it found 3.6% of
-the true pairs. Splink, which has neither limit, wins there; dedupe wins on its childcare sites.
+a surname, with no first name. On the patent file its defaults fail - one applicant has 676
+records, and custmatch skips any block of more than 60 records (`max_block`) as a likely hub,
+so only 3.3% of the true pairs were ever compared and it found 3.6%. Its run warned about this
+("1,019 records were never compared with any other ... raise "max_block" if these values are
+legitimately common"); following that, `"max_block": 300` scored 87.26, ahead of Splink and
+dedupe. Splitting the oversized blocks instead (`"blocking": "fixed"`) reached only 14.12: this
+file has no second key to split them by. Splink compares every pair in its blocks, whatever
+their size. dedupe wins on its childcare sites.
 On people, custmatch leads on the noisy and dense files and the three are close on the febrl
 sets. dedupe's errors are missed matches - its precision was 96.9 to 100 everywhere, its recall
 as low as 33.0 at the default threshold.

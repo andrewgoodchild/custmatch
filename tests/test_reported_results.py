@@ -975,5 +975,10 @@ def test_head_to_head_and_home_data_claims():
         cell = f"{np.mean(runs):.2f}" + (f" ({min(runs):.2f}-{max(runs):.2f})" if len(set(runs)) > 1 else "")
         row = next(line for line in GUIDE.splitlines() if line.startswith(f"| {ds.removeprefix('dedupe_')} ("))
         assert f"{r[ds]['custmatch_1000']['f1']:.2f}" in row and cell in row.replace("**", ""), (ds, row)
+        for key, v in r[ds].items():
+            if key.startswith("custmatch_1000_max_block"):        # the config the run's warning advised
+                assert f"{v['f1']:.2f} with `\"max_block\": {v['config']['max_block']}`" in row.replace("**", ""), key
+            elif key.startswith("custmatch_1000_"):                # other configs, in the text below the table
+                assert f"`{json.dumps(v['config'])[1:-1]}`) reached only {v['f1']:.2f}" in flat, key
         splink = r[ds] if ds.startswith("dedupe_") else load("splink_datasets_benchmark.json")[ds]
         assert f"{splink['splink_from_labels']['f1']:.2f}" in row, ds

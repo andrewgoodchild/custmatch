@@ -71,7 +71,9 @@ def dedupe_datasets():
                         "coauthor": "coauthor", "klass": "klass"},
             "extra_fields": [{"name": "latlng", "compare": "exact"}, {"name": "coauthor", "compare": "similarity"},
                              {"name": "klass", "compare": "similarity"}],
-            "extra_blocking": [["last_name"], ["latlng"]]},
+            "extra_blocking": [["last_name"], ["latlng"]],
+            # what custmatch's warning says to do here: 1,019 records shared only blocks over max_block
+            "custmatch_variants": {"max_block_300": {"max_block": 300}, "fixed_blocking": {"blocking": "fixed"}}},
     }
 
 
@@ -258,6 +260,18 @@ def run(name, spec, tmp, tools, out, dedupe_key="dedupe"):
         cm = dict(zip(c.source + ":" + c.record_id, c.customer_id))
         out["custmatch_1000"] = S.clustered_f1(np.array([cm[k] for k in keys]), truth) | {
             "seconds": round(time.time() - t0, 1)}
+        for tag, extra in spec.get("custmatch_variants", {}).items():     # labels drawn under that config
+            vcfg = tmp / f"{name}_{tag}.json"
+            vcfg.write_text(json.dumps(cfg | extra))
+            vl = tmp / f"{name}_{tag}_labels.csv"
+            labels.sample(vcfg, min(1000, len(labels.candidates(df, cfg | extra))), vl, seed=1)
+            v = pd.read_csv(vl, dtype=str, keep_default_na=False)
+            v["label"] = [int(truth_of[a] == truth_of[b]) for a, b in zip(v.a, v.b)]
+            v.to_csv(vl, index=False)
+            pipeline.run(vcfg, vl, tmp / f"{name}_{tag}_out", log=lambda *_: None)
+            c = pd.read_csv(tmp / f"{name}_{tag}_out/clusters.csv", dtype=str)
+            cm = dict(zip(c.source + ":" + c.record_id, c.customer_id))
+            out[f"custmatch_1000_{tag}"] = S.clustered_f1(np.array([cm[k] for k in keys]), truth) | {"config": extra}
     if "splink" in tools and name.startswith("dedupe_"):
         frame = next(iter(spec["frames"].values()))
         t0 = time.time()

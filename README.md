@@ -37,8 +37,9 @@ The advantage is largest where customer-data problems exist; on clean, name-only
 the voter file the two are close, and Splink there learned from labels custmatch's own model
 chose. Splink is faster once its large blocks are skipped; dedupe matches custmatch's accuracy
 on the customer file but is about 90 times slower. On the other tools' own datasets custmatch
-leads on noisy person data and loses on organisations, which it was not built for
-(docs/guide.md "Compared with other open-source tools"). The Australian rows are three
+leads on noisy person data; on dedupe's organisation records dedupe wins one, and custmatch the
+other once `max_block` is raised as its warning advises (docs/guide.md "Compared with other
+open-source tools"). The Australian rows are three
 independently generated populations, against a CDP tuned on the truth - generous to it
 (docs/guide.md "Reassessed for marketing"). Three conditions:
 
