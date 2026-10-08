@@ -313,6 +313,16 @@ def scenarios():
         rb = record(g, f"siblings{k}b", "billing", b, pid + 1, hh, first=b["first"][0], email="", phone="")
         return [ra, rb], [(ra["id"], rb["id"], "different")]
     different("siblings_same_initial", "Sisters at one address, both recorded by first initial only", siblings)
+
+    def fake_mobile(g, k, pid, hh):
+        # nameless sign-ups, each with a real email, all typing the same made-up mobile: people reuse
+        # the same fakes ("867-5309"), which then collect many different emails
+        phone = f"({g.r.choice(['312', '212', '415', '206', '713', '602', '305', '404', '617', '503'])}) 867-5309"
+        recs = [record(g, f"fakemobile{k}_{j}", "crm" if j % 2 else "billing", g.person(), pid + j, hh + j,
+                       phone=phone, drop=("first_name", "last_name", "dob", "address")) for j in range(10)]
+        return recs, [(recs[i]["id"], recs[j]["id"], "different") for i in range(10) for j in range(i + 1, 10)]
+    different("fake_mobile_many_emails", "Nameless sign-ups, each with their own email, all typing one made-up mobile",
+              fake_mobile)
     return S
 
 

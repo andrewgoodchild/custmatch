@@ -94,5 +94,9 @@
  "siblings_same_initial": {
   "description": "Sisters at one address, both recorded by first initial only",
   "expected": "different"
+ },
+ "fake_mobile_many_emails": {
+  "description": "Nameless sign-ups, each with their own email, all typing one made-up mobile",
+  "expected": "different"
  }
 }

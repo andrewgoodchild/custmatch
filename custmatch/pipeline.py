@@ -314,6 +314,23 @@ def run(config_path, labels_path, out_dir, seed=0, log=print, model_dir=None, pr
 
     stage("threshold (clustered, in-cluster precision check)")
     matcher, score = "forest", prob
+    skipped = block_report.pop("_skipped", [])
+    if blocking.large_block_check_on(cfg) and skipped:
+        # oversized blocks that are one real entity (an organisation) are compared after all
+        extra, rows = blocking.check_large_blocks(skipped, predict, th, budget=max(1_000_000, len(pairs)), seed=seed,
+                                                  share=float(cfg.get("_large_block_share", blocking.LARGE_BLOCK_MATCH_SHARE)))
+        if len(extra):
+            have = pairs[:, 0].astype(np.int64) * n + pairs[:, 1]
+            extra = extra[~np.isin(extra[:, 0].astype(np.int64) * n + extra[:, 1], have)]
+        if len(extra):
+            X_extra = features(df, extra, profiles, **fopts)
+            if weight_scorer is not None:
+                X_extra = np.column_stack([X_extra, weight_scorer.weights(extra)])
+            pairs, score = np.vstack([pairs, extra]), np.concatenate([score, p_match(final_forest, X_extra)])
+            X_cand = np.vstack([X_cand, X_extra])
+        block_report["large_blocks_checked"] = rows
+        block_report["large_block_pairs_added"] = int(len(extra))
+        stage(f"large blocks checked: {sum(r['kept'] for r in rows)} of {len(rows)} kept, {len(extra):,} pairs added")
     stage("matcher chosen")
     # decisions people made, and identifiers that settle a match, override the model
     keys = io.key(df)

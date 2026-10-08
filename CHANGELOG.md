@@ -50,6 +50,16 @@ for runs about 30% longer on files of up to 50,000 records. The forest stays the
 server image takes it with `--build-arg CUSTMATCH_EXTRAS=catboost`; a saved model that needs
 CatBoost where it is not installed now says so instead of failing on the import.
 
+Also added: oversized blocks that are one real entity are compared after all. A block skipped as
+a hub is scored by the trained model on 50 sampled pairs; one whose pairs mostly match (an
+organisation with hundreds of records) joins the candidates, within a pair budget; `add` and
+`explain` repeat the check. It kept nothing on the six person benchmarks and lifted dedupe's
+patent applicants from 6.93 to 75.88 clustered F1 (`scripts/large_block_check.py`);
+`"check_large_blocks": false` turns it off. And contact profiling now reads the other contact:
+an email on 8+ records with mostly different mobiles, or a mobile with mostly different emails,
+and no shared surname or address, is junk - the made-up mobile typed on nameless sign-ups (a new
+scenario, "Nameless sign-ups ... all typing one made-up mobile", failed every draw before it).
+
 Dependencies: duckdb, jellyfish and kuzu are gone. The opt-in `"blocking": "fixed"/"learned"`
 modes pair records in numpy instead of a DuckDB self-join (identical pairs, about 2 s slower at a
 million records) and use custmatch's own Soundex (identical to jellyfish's on every Latin-script

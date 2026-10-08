@@ -358,7 +358,7 @@ def candidates_for(df, profiles, cfg, labelled_pos=None, rules=None):
                              "skipped_blocks_with_values": len(skipped), "records_only_in_skipped_blocks": records,
                              "largest_skipped_blocks": [{"key": " / ".join(str(v) for v in k), "records": len(idx)}
                                                         for k, idx in top],
-                             "pairs_by_key": by_key}, None
+                             "pairs_by_key": by_key, "_skipped": skipped}, None
     if cfg.get("lsh_blocking"):
         from .io import ConfigError
         raise ConfigError('"lsh_blocking" works with the default blocking only; remove "blocking": '
@@ -421,3 +421,61 @@ def lsh_keys(df, spec, seed=0):
         extra = other[i] if other is not None else ""
         out += [(i, ("lsh", band, extra, h)) for band, h in enumerate(cache[t])]
     return out
+
+
+LARGE_BLOCK_SAMPLE = 50         # pairs scored per oversized block
+LARGE_BLOCK_MATCH_SHARE = 0.5   # kept when at least this share of them are matches
+LARGE_BLOCK_MAX = 5000          # records: larger blocks are not checked (12.5 million pairs each)
+
+
+def large_block_check_on(cfg):
+    """On unless "check_large_blocks": false - it found no large entity, and changed nothing, on
+    six person benchmarks, and lifted dedupe's patent-applicant file from 6.93 to 75.88."""
+    return cfg.get("check_large_blocks", True) and not cfg.get("blocking")
+
+
+def saved_run_large_blocks(cfg, report, predict, th, pairs):
+    """For `add` and `explain`: the same check over a saved run's model, so a large entity kept by
+    the run is kept again. Returns `pairs` with the kept blocks' pairs added (sorted, unique)."""
+    skipped = report.pop("_skipped", [])
+    if not (large_block_check_on(cfg) and skipped):
+        return pairs
+    extra, _ = check_large_blocks(skipped, predict, th, budget=max(1_000_000, len(pairs)),
+                                  share=float(cfg.get("_large_block_share", LARGE_BLOCK_MATCH_SHARE)))
+    return np.unique(np.vstack([pairs, extra]), axis=0).astype(np.int32) if len(extra) else pairs
+
+
+def check_large_blocks(skipped, predict, th, budget, seed=0, share=LARGE_BLOCK_MATCH_SHARE):
+    """Blocks skipped as hubs that are one real entity - an organisation with hundreds of records -
+    rather than junk (a@a.com: unrelated people agreeing on nothing else) or many people (an
+    apartment building). The trained model scores a sample of each block's pairs; a block whose
+    sampled pairs are mostly matches is kept, and all its pairs become candidates, largest-first
+    until `budget` pairs. Returns (new pairs int32 (m, 2), i < j; report rows)."""
+    rng = np.random.default_rng(seed)
+    blocks = [(key, np.unique(np.asarray(idx))) for key, idx in skipped if len(idx) <= LARGE_BLOCK_MAX]
+    if not blocks:
+        return np.zeros((0, 2), np.int32), []
+    samples, owner = [], []
+    for b, (_, idx) in enumerate(blocks):
+        a, c = rng.choice(idx, LARGE_BLOCK_SAMPLE), rng.choice(idx, LARGE_BLOCK_SAMPLE)
+        ok = a != c
+        samples.append(np.c_[np.minimum(a[ok], c[ok]), np.maximum(a[ok], c[ok])])
+        owner.append(np.full(int(ok.sum()), b))
+    p = predict(np.vstack(samples).astype(np.int32))      # one scoring pass for every block
+    owner = np.concatenate(owner)
+    match_share = np.bincount(owner, weights=p > th, minlength=len(blocks)) / np.maximum(
+        np.bincount(owner, minlength=len(blocks)), 1)
+    rows, new, used = [], [], 0
+    for b in np.argsort(-np.array([len(idx) for _, idx in blocks]), kind="stable"):
+        key, idx = blocks[b]
+        n_pairs = len(idx) * (len(idx) - 1) // 2
+        keep = match_share[b] >= share and used + n_pairs <= budget
+        rows.append({"key": " / ".join(str(v) for v in key), "records": int(len(idx)),
+                     "sampled_match_share": round(float(match_share[b]), 3), "kept": bool(keep)})
+        if keep:
+            i, j = np.triu_indices(len(idx), 1)
+            new.append(np.c_[idx[i], idx[j]])
+            used += n_pairs
+    if not new:
+        return np.zeros((0, 2), np.int32), rows
+    return np.unique(np.vstack(new), axis=0).astype(np.int32), rows

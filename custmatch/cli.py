@@ -112,6 +112,7 @@ def main(argv=None):
             # the blocker `run` will use: default, "fixed" or "learned" (which, before labels
             # exist, falls back to fixed rules)
             _, _, rep, _ = candidates_for(df, {f: profile_contacts(df, f) for f in ("email", "phone")}, cfg)
+            rep.pop("_skipped", None)
             print(json.dumps(rep, indent=1, default=str))
         elif a.cmd == "add":
             from . import incremental

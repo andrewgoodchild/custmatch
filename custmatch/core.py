@@ -85,6 +85,9 @@ def profile_contacts(df, field, aware=True):
     # the same address. A big household is diverse in surname but NOT in address.
     junk = syntax | ((n >= JUNK_MIN_RECORDS) & (diversity > JUNK_DIVERSITY)
                      & ~(addr_diversity <= JUNK_DIVERSITY))
+    if field in OTHER_CONTACT and OTHER_CONTACT[field] in sub:
+        junk |= contact_junk(field, sub[OTHER_CONTACT[field]].to_numpy(), sub[field].to_numpy(), n, diversity,
+                             stats.with_surname.to_numpy(), addr_diversity)
     # DIFFERENT people (distinct first names) sharing a surname or an address: a household.
     # One person's records duplicated across sources share a first name, so stay "personal".
     household = ~junk & (stats.first_names.to_numpy() >= 2) & (
@@ -92,6 +95,25 @@ def profile_contacts(df, field, aware=True):
     weight = np.where(junk, 0.0, np.where(household, 0.35, 1.0 / (1.0 + np.log1p(n - 1))))
     cls = np.where(junk, "junk", np.where(household, "household", "personal"))
     return {v: (str(c), float(w)) for v, c, w in zip(stats.index, cls, weight)}
+
+
+OTHER_CONTACT = {"email": "phone", "phone": "email"}
+
+
+def contact_junk(field, values, groups, n, names, with_surname, addr_diversity):
+    """A contact shared by many records that carry many different other contacts - one email with
+    a dozen mobiles, one mobile with a dozen emails - and agree on no surname or address. People
+    reuse the same fake email or mobile, and it collects whatever real contact they also gave;
+    this holds when the records have no names, where name diversity cannot tell. values: the
+    other contact per record (blank = unknown); groups: the record's value of `field`."""
+    if field not in OTHER_CONTACT:
+        return np.zeros(len(n), bool)
+    o = pd.Series(np.asarray(values, dtype=object)).where(lambda s: s != "")
+    g = o.groupby(np.asarray(groups, dtype=object), sort=True)
+    distinct, count = g.nunique().to_numpy(), g.count().to_numpy()
+    diverse = (count >= JUNK_MIN_RECORDS) & (distinct / np.maximum(count, 1) > JUNK_DIVERSITY)
+    family = (np.asarray(with_surname) >= 2) & (np.asarray(names) <= JUNK_DIVERSITY)
+    return (np.asarray(n) >= JUNK_MIN_RECORDS) & diverse & ~family & ~(np.asarray(addr_diversity) <= JUNK_DIVERSITY)
 
 
 def name_and_address_diversity(n, first_names, surnames, with_surname, addrs, with_addr):

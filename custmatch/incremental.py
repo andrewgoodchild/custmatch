@@ -136,15 +136,23 @@ def add(state_dir, new_config, out_dir, delete=None):
     pos = {k: i for i, k in enumerate(keys)}
     profiles = {f: profile_contacts(df, f) for f in ("email", "phone")}
     from .blocking import candidates_for
-    pairs, _, _, _ = candidates_for(df, profiles, cfg, rules=model.get("rules"))
-    pairs = pairs[(pairs[:, 0] >= n_old) | (pairs[:, 1] >= n_old)]   # only pairs touching new records
-    X = features(df, pairs, profiles, **schema.feature_options_for(df, cfg))
+    from .blocking import saved_run_large_blocks
+    from .models import p_match
+    fopts = schema.feature_options_for(df, cfg)
+    scorer = None
     if model.get("match_weight_model"):
         from .matchweight import load_scorer
-        X = np.column_stack([X, load_scorer(df, profiles, model["match_weight_model"]).weights(pairs)])
-    from .models import p_match
-    score = p_match(model["forest"], X)
+        scorer = load_scorer(df, profiles, model["match_weight_model"])
+
+    def featurise(p):
+        X = features(df, p, profiles, **fopts)
+        return X if scorer is None else np.column_stack([X, scorer.weights(p)])
     th = model["threshold"]
+    pairs, _, report, _ = candidates_for(df, profiles, cfg, rules=model.get("rules"))
+    pairs = saved_run_large_blocks(cfg, report, lambda p: p_match(model["forest"], featurise(p)), th, pairs)
+    pairs = pairs[(pairs[:, 0] >= n_old) | (pairs[:, 1] >= n_old)]   # only pairs touching new records
+    X = featurise(pairs)
+    score = p_match(model["forest"], X)
 
     # decisions: the saved run's overrides file (and the new config's, if it names one) and
     # trusted identifiers

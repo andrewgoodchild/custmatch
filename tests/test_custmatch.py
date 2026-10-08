@@ -682,6 +682,70 @@ def test_blank_addresses_do_not_make_a_junk_email_look_like_a_household():
     assert cust["na@na.com"][0] == "junk" and cust["wu@mail.com"][0] == "household"
 
 
+def test_a_made_up_mobile_shared_by_nameless_sign_ups_is_junk():
+    """People reuse the same fake mobile, and it collects their real emails. With no names to
+    disagree, only the many different emails show it is not one person's number."""
+    from custmatch import households
+    from custmatch.core import profile_contacts
+    rows = [("", "", "", "", "", f"user{k}@mail.com", "3128675309", "", "") for k in range(10)]
+    rows += [("ann", "lee", "4", "elm st", "", f"lee{k}@mail.com", "2065550199", "", "") for k in range(9)]  # one family
+    rows += [("bob", "wu", "", "", "", "bob.wu@mail.com", "4155550123", "", "")]
+    df = _people(rows)
+    prof = profile_contacts(df, "phone")
+    assert prof["3128675309"][0] == "junk"
+    assert prof["2065550199"][0] != "junk" and prof["4155550123"][0] == "personal"
+    cust = households.profile_by_customer(df, "phone", np.arange(len(df)))
+    assert cust["3128675309"][0] == "junk" and cust["2065550199"][0] != "junk"
+
+
+def test_large_blocks_are_kept_only_when_their_pairs_match():
+    """An oversized block whose sampled pairs the model calls matches is one big entity; one whose
+    pairs it rejects (junk, or many people) stays skipped; the pair budget caps what is added."""
+    from custmatch.blocking import check_large_blocks
+    entity, junk = list(range(0, 100)), list(range(100, 250))
+    same = np.zeros(250, int)
+    same[100:] = np.arange(150) + 1                           # 0-99 one entity; 100-249 all different
+    predict = lambda p: (same[p[:, 0]] == same[p[:, 1]]).astype(float)   # noqa: E731
+    pairs, rows = check_large_blocks([(("x", "acme"), entity), (("email", "a@a.com"), junk)], predict, 0.5,
+                                     budget=10_000)
+    assert len(pairs) == 100 * 99 // 2 and set(np.unique(pairs)) == set(entity)
+    assert [r["kept"] for r in sorted(rows, key=lambda r: r["records"])] == [True, False]
+    none, rows = check_large_blocks([(("x", "acme"), entity)], predict, 0.5, budget=100)
+    assert len(none) == 0 and not rows[0]["kept"]             # over the budget: not added
+
+
+def test_a_large_organisation_is_one_customer_in_run_explain_and_add(world, tmp_path):
+    """70 records of one organisation share every blocking key, so every block is over max_block
+    and skipped as a hub; the large-block check keeps them, and `explain` and `add` agree."""
+    import shutil
+    tmp, truth, _ = world
+    for f in ("crm.csv", "billing.csv", "config.json"):
+        shutil.copy(tmp / f, tmp_path / f)
+    crm = pd.read_csv(tmp_path / "crm.csv", dtype=str)
+    org = pd.DataFrame([{"id": f"acme{k}", "fname": "acme", "lname": "industries", "dob": "",
+                         "address": "1 acme plaza", "email": f"buyer{k}@acme-industries.com",
+                         "phone": "2065550000", "pid": "acme"} for k in range(70)])
+    pd.concat([crm, org]).to_csv(tmp_path / "crm.csv", index=False)
+    truth = truth | {f"crm:acme{k}": "acme" for k in range(70)}
+    all_candidate_labels(tmp_path, truth, tmp_path / "labels.csv")
+    s = pipeline.run(tmp_path / "config.json", tmp_path / "labels.csv", tmp_path / "out", log=lambda *_: None)
+    rep = json.loads((tmp_path / "out" / "blocking_report.json").read_text())
+    assert any(r["kept"] for r in rep["large_blocks_checked"]) and rep["large_block_pairs_added"] > 0
+    c = pd.read_csv(tmp_path / "out" / "clusters.csv", dtype=str)
+    acme = c[c.record_id.str.startswith("acme")]
+    assert acme.customer_id.nunique() == 1 and len(acme) == 70
+    assert explain.why(tmp_path / "out", "crm:acme1", "crm:acme2")["reason"].startswith("matched directly")
+    incremental.add(tmp_path / "out", tmp_path / "config.json", tmp_path / "out2")   # every record again
+    c2 = pd.read_csv(tmp_path / "out2" / "clusters.csv", dtype=str)
+    assert c2[c2.record_id.str.startswith("acme")].customer_id.nunique() == 1
+    off = json.loads((tmp_path / "config.json").read_text()) | {"check_large_blocks": False}
+    (tmp_path / "off.json").write_text(json.dumps(off))
+    pipeline.run(tmp_path / "off.json", tmp_path / "labels.csv", tmp_path / "out_off", log=lambda *_: None)
+    c3 = pd.read_csv(tmp_path / "out_off" / "clusters.csv", dtype=str)
+    assert c3[c3.record_id.str.startswith("acme")].customer_id.nunique() == 70   # never compared
+    assert s["customers"] < pd.read_csv(tmp_path / "out_off" / "clusters.csv").customer_id.nunique()
+
+
 @pytest.mark.parametrize("name", ["forest", "forest_catboost"])
 def test_every_matcher_model_gives_probabilities(name):
     from custmatch.models import factory

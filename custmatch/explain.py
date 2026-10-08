@@ -139,7 +139,7 @@ def why(state_dir, a, b):
     import json
     from pathlib import Path
     from . import io, schema, stewardship
-    from .blocking import candidates_for
+    from .blocking import candidates_for, saved_run_large_blocks
     from .core import MAX_BLOCK, features, profile_contacts
     from .models import load_model, p_match
     state = Path(state_dir) / "state"
@@ -154,7 +154,18 @@ def why(state_dir, a, b):
             raise io.ConfigError(f"{k} is not in {state_dir} (keys look like source:record_id)")
     i, j = sorted((pos[a], pos[b]))
     profiles = {f: profile_contacts(df, f) for f in ("email", "phone")}
-    pairs = candidates_for(df, profiles, cfg, rules=model.get("rules"))[0]
+    fopts = schema.feature_options_for(df, cfg)
+    scorer = None
+    if model.get("match_weight_model"):
+        from .matchweight import load_scorer
+        scorer = load_scorer(df, profiles, model["match_weight_model"])
+
+    def featurise(p):
+        f = features(df, p, profiles, **fopts)
+        return f if scorer is None else np.column_stack([f, scorer.weights(p)])
+    pairs, _, report, _ = candidates_for(df, profiles, cfg, rules=model.get("rules"))
+    pairs = saved_run_large_blocks(cfg, report, lambda p: p_match(model["forest"], featurise(p)),
+                                   float(model["threshold"]), pairs)
     compared = bool(len(pairs)) and bool(((pairs[:, 0] == i) & (pairs[:, 1] == j)).any())
     limit = schema.max_block(cfg) or MAX_BLOCK
     shared = []
@@ -172,10 +183,7 @@ def why(state_dir, a, b):
                 sizes[key] = int((df[key[0]] == key[1]).sum())
         for key in common:
             shared.append({"key": ki[key], "block_size": sizes[key], "skipped_as_too_big": sizes[key] > limit})
-    x = features(df, np.array([[i, j]]), profiles, **schema.feature_options_for(df, cfg))
-    if model.get("match_weight_model"):
-        from .matchweight import load_scorer
-        x = np.column_stack([x, load_scorer(df, profiles, model["match_weight_model"]).weights(np.array([[i, j]]))])
+    x = featurise(np.array([[i, j]]))
     score = float(p_match(model["forest"], x)[0])
     th = float(model["threshold"])
     must, cannot = stewardship.load_overrides(cfg, state_dir, keys)

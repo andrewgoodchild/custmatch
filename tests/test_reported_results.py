@@ -982,3 +982,21 @@ def test_head_to_head_and_home_data_claims():
                 assert f"`{json.dumps(v['config'])[1:-1]}`) reached only {v['f1']:.2f}" in flat, key
         splink = r[ds] if ds.startswith("dedupe_") else load("splink_datasets_benchmark.json")[ds]
         assert f"{splink['splink_from_labels']['f1']:.2f}" in row, ds
+
+
+def test_large_block_check_and_contact_junk_claims():
+    """docs/guide.md "How it decides": the large-block check kept nothing and changed nothing on
+    the person benchmarks, and lifted the patent file; the nameless fake-mobile scenario failed
+    every draw before contact profiling read the other contact."""
+    r = load("large_block_check.json")
+    for ds in ("febrl3", "febrl4", "fake_1000", "synthetic", "au", "historical_50k"):
+        assert r[ds]["on"]["blocks_kept"] == 0 and r[ds]["on"]["f1"] == r[ds]["off"]["f1"], ds
+    off, on = r["patents"]["off"]["f1"], r["patents"]["on"]["f1"]
+    flat = _flat(GUIDE)
+    assert f"lifted clustered F1 from {off:.2f} to {on:.2f}" in flat
+    assert f"{on:.2f} ({off:.2f} without the large-block check)" in flat
+    assert f"from {off:.2f} to {on:.2f} clustered F1" in _flat((ROOT / "CHANGELOG.md").read_text())
+    s = load("scenarios.json")
+    assert s["default_before_contact_junk"]["scenarios"]["fake_mobile_many_emails"]["passed_pct"] == 0
+    assert all(s[v]["scenarios"]["fake_mobile_many_emails"]["passed_pct"] == 100
+               for v in ("default", "twin_guard", "active", "twin_guard_active"))
