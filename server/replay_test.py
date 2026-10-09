@@ -37,6 +37,14 @@ def pair_f1(pred, truth):
     return partition_scores(np.asarray(pred), truth, float(np.sum(n * (n - 1) / 2)))["f1"]
 
 
+def _pr(pred, truth):
+    """Pairwise precision and recall (percentages) against the true people."""
+    truth = np.asarray(truth)
+    _, n = np.unique(truth, return_counts=True)
+    s = partition_scores(np.asarray(pred), truth, float(np.sum(n * (n - 1) / 2)))
+    return {"precision": s["precision"], "recall": s["recall"]}
+
+
 def _labels(config, out, truth, seed, n=400):
     labels.sample(config, n, out, seed=seed)
     lab = pd.read_csv(out, dtype=str, keep_default_na=False)
@@ -44,7 +52,7 @@ def _labels(config, out, truth, seed, n=400):
     lab.to_csv(out, index=False)
 
 
-def replay(first=0.5, seed=0, merge=None, log=lambda *_: None):
+def replay(first=0.5, seed=0, merge=None, coherence=None, log=lambda *_: None):
     tmp = Path(tempfile.mkdtemp())
     try:
         cfg = json.loads((DEMO / "config.json").read_text())
@@ -76,6 +84,8 @@ def replay(first=0.5, seed=0, merge=None, log=lambda *_: None):
             m = Matcher(eng, db.current(c))
         if merge:
             m.merge = merge
+        if coherence is not None:
+            m.coherence = coherence
         for source, rid, row in later:                       # one at a time, as they arrive
             m.match(source, rid, row, write=True)
         realtime = {m._key(i): m._customer(i) for i in range(len(m))}
@@ -98,6 +108,7 @@ def replay(first=0.5, seed=0, merge=None, log=lambda *_: None):
         out = {"records": len(keys), "in_first_batch": len(keys_now), "arrived_one_at_a_time": len(arrived),
                "agreement_f1": pair_f1(rt, bt),
                "realtime_f1_vs_truth": pair_f1(rt, tr), "batch_f1_vs_truth": pair_f1(bt, tr),
+               **{f"realtime_{k}": v for k, v in _pr(rt, tr).items()},
                "customers_realtime": len(set(rt)), "customers_batch": len(set(bt)),
                "customers_true": len(set(tr))}
         eng.dispose()
@@ -106,10 +117,38 @@ def replay(first=0.5, seed=0, merge=None, log=lambda *_: None):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def all_runs(seeds=(0, 1, 2, 3, 4)):
+    """results/server_replay.json: each merge policy, and "strong" without the coherence check."""
+    import time
+
+    from custmatch_server.matcher import COHERENCE
+    out = {"what": "server/replay_test.py --all on the demo: a batch run over half the records, the other "
+                   "half through the real-time matcher one at a time, then a batch run over everything; "
+                   "pairwise F1", "runs": []}
+    for merge, coherence in (("strong", COHERENCE), ("strong", 0), ("strong", 0.51), ("always", COHERENCE),
+                             ("never", COHERENCE)):
+        for seed in seeds:
+            t0 = time.time()
+            r = replay(seed=seed, merge=merge, coherence=coherence)
+            out["runs"].append({"merge": merge, "coherence": coherence, "seed": seed, **r,
+                                "seconds": round(time.time() - t0, 1)})
+            print(merge, coherence, seed, r["realtime_f1_vs_truth"], r["batch_f1_vs_truth"], flush=True)
+        runs = [x for x in out["runs"] if x["merge"] == merge and x["coherence"] == coherence]
+        out[f"mean_{merge}_coherence_{coherence}"] = {
+            k: round(sum(x[k] for x in runs) / len(runs), 2)
+            for k in ("agreement_f1", "realtime_f1_vs_truth", "realtime_precision", "realtime_recall",
+                      "batch_f1_vs_truth")}
+    (ROOT / "results/server_replay.json").write_text(json.dumps(out, indent=1))
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--first", type=float, default=0.5)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--merge", choices=["always", "strong", "never"])
+    ap.add_argument("--all", action="store_true", help="every policy over five seeds: results/server_replay.json")
     a = ap.parse_args()
-    print(json.dumps(replay(a.first, a.seed, a.merge), indent=1))
+    if a.all:
+        all_runs()
+    else:
+        print(json.dumps(replay(a.first, a.seed, a.merge), indent=1))

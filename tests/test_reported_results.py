@@ -1025,3 +1025,26 @@ def test_suspect_record_claims():
     assert all(v["flagged"] == 0 for v in r["held_out"].values())
     assert f"It costs {r['million']['seconds']:.1f} seconds at a million records" in flat
     assert f"{r['million']['seconds']:.1f} s at a million records" in (ROOT / "CHANGELOG.md").read_text()
+
+
+def test_realtime_coherence_claims():
+    """docs/design/service.md: the real-time coherence check and the merge policies, from
+    server_replay.json (five seeds)."""
+    r = load("server_replay.json")
+    on, off = r["mean_strong_coherence_0.5"], r["mean_strong_coherence_0"]
+    design = _flat((DOCS / "design/service.md").read_text())
+    assert (f"real-time precision went from {off['realtime_precision']:.2f} to {on['realtime_precision']:.2f} "
+            f"for recall {off['realtime_recall']:.2f} to {on['realtime_recall']:.2f}, F1 "
+            f"{off['realtime_f1_vs_truth']:.2f} to {on['realtime_f1_vs_truth']:.2f}") in design
+    seeds = {x["seed"] for x in r["runs"]}
+    f1 = lambda c, s: next(x["realtime_f1_vs_truth"] for x in r["runs"]  # noqa: E731
+                           if x["merge"] == "strong" and x["coherence"] == c and x["seed"] == s)
+    assert all(f1(0.5, s) > f1(0, s) for s in seeds), "the check no longer helps on every seed"
+    assert f"the batch run {on['batch_f1_vs_truth']:.2f}" in design
+    assert f"gave {r['mean_always_coherence_0.5']['realtime_f1_vs_truth']:.2f}" in design
+    assert f"never merging {r['mean_never_coherence_0.5']['realtime_f1_vs_truth']:.2f}" in design
+    assert f"with {on['agreement_f1']:.2f} agreement with the batch run" in design
+    strict = r["mean_strong_coherence_0.51"]
+    assert (f"lifted precision to {strict['realtime_precision']:.2f} but cut recall to "
+            f"{strict['realtime_recall']:.2f} (F1 {strict['realtime_f1_vs_truth']:.2f})") in design
+    assert strict["realtime_f1_vs_truth"] < on["realtime_f1_vs_truth"]

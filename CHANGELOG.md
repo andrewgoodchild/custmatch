@@ -72,6 +72,12 @@ email user name that shares nothing with the record's names. It flagged none of 
 Carolina voters, nor any record in the held-out public and generated files, and changes no
 match. 2.4 s at a million records; `"suspect_records": false` turns it off.
 
+The real-time matcher no longer chains people through one sparse record: a record joins a
+customer only if it matches at least half of the customer's records (up to 25 scored), not just
+its best link. Over five replay seeds real-time precision rose from 86.21 to 89.94 and F1 from
+81.51 to 82.51, better on every seed (`server/replay_test.py --all`, which now writes
+`results/server_replay.json`).
+
 Dependencies: duckdb, jellyfish and kuzu are gone. The opt-in `"blocking": "fixed"/"learned"`
 modes pair records in numpy instead of a DuckDB self-join (identical pairs, about 2 s slower at a
 million records) and use custmatch's own Soundex (identical to jellyfish's on every Latin-script

@@ -154,3 +154,24 @@ def test_steward_decisions_become_active_labels():
     got = {tuple(sorted((a, b))): (lbl, by) for a, b, lbl, by in zip(out.a, out.b, out.label, out.by)}
     assert n == 2 and got == {("s:1", "s:2"): ("0", "active"), ("s:3", "s:4"): ("0", "random"),
                               ("s:5", "s:6"): ("1", "active")}
+
+
+def test_a_record_joins_a_customer_only_if_it_fits_most_of_it():
+    """One strong link to one record of a customer is not enough: the record must match at least
+    half of the customer's records."""
+    sys.path.insert(0, str(ROOT / "server"))
+    import numpy as np
+
+    from custmatch_server.matcher import COHERENCE, Matcher
+    m = Matcher.__new__(Matcher)
+    m.coherence, m.model = COHERENCE, {"threshold": 0.5}
+    members = {1: [10, 11, 12], 2: [20, 21, 22], 3: [30], 4: [40, 41]}
+    scores = {10: 0.95, 11: 0.02, 12: 0.1, 20: 0.9, 21: 0.8, 22: 0.1, 30: 0.9, 40: 0.95, 41: 0.02}
+    m._members = lambda c: members[c]
+    m._score = lambda row, idx: np.array([scores[i] for i in idx])
+    assert "1 of 3" in m._incoherent({}, 1)        # one record of it matches, the others are someone else
+    assert m._incoherent({}, 2) is None             # matches 2 of 3
+    assert m._incoherent({}, 3) is None             # a one-record customer: its link decides
+    assert m._incoherent({}, 4) is None             # 1 of 2 is half: still joins (stricter cost recall)
+    m.coherence = 0
+    assert m._incoherent({}, 1) is None             # the check off

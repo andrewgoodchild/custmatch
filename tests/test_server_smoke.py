@@ -26,8 +26,8 @@ def test_service_smoke_on_sqlite(monkeypatch, capsys):
 def test_realtime_replay_keeps_up_with_the_batch_run():
     """server/replay_test.py: half the demo through the real-time matcher one record at a time.
     Real-time grouping must stay close to a batch run over the same records, and about as
-    accurate (results/server_replay.json: 88.5 agreement, 83.1 vs the batch run's 83.2 on average;
-    merging every linked customer, the old policy, fell to 78.6 on this seed)."""
+    accurate (results/server_replay.json, five seeds: 87.74 agreement, 82.51 vs the batch run's
+    83.22; merging every linked customer fell to 80.52)."""
     sys.path.insert(0, str(ROOT / "server"))
     spec = importlib.util.spec_from_file_location("replay_test", ROOT / "server/replay_test.py")
     rp = importlib.util.module_from_spec(spec)

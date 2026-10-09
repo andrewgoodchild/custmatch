@@ -161,11 +161,21 @@ record took 0.18 s and grows with the file - fine for batches, not for real time
    and the API marks real-time decisions as provisional until a batch run confirms them.
 7. **Merging on one record's say-so over-merges.** `server/replay_test.py` runs a batch over half
    the demo, sends the other half through the matcher one record at a time, then runs a batch over
-   everything (`results/server_replay.json`, three seeds). Merging every customer a record links
-   to - one record then bridges two people, with none of the batch run's coherence checks - gave
-   81.0 pairwise F1 against the true people (78.6 on one seed) to the batch run's 83.2. Merging only
-   at 0.9 or more: 83.1, and 88.5 agreement with the batch run. The test suite runs the replay with
-   floors on both.
+   everything (`server/replay_test.py --all`, `results/server_replay.json`, five seeds; pairwise
+   F1 against the true people, the batch run 83.22). Merging every customer a record links to -
+   one record then bridges two people - gave 80.52; merging only at 0.9 or more ("strong", the
+   default) 82.51, with 87.74 agreement with the batch run; never merging 81.75. The test suite
+   runs the replay with floors on both.
+8. **Joining on one link chains people.** A record joined the customer of its best link, so one
+   strong link to one record of a customer - often a sparse one, a "joy santos" with no birth
+   date - pulled it into a customer whose other records were other people. Now the record is
+   scored against the customer's records (up to 25) and joins only if it matches at least half
+   of them; otherwise the next customer, or a new one. With "strong" merging, real-time precision
+   went from 86.21 to 89.94 for recall 77.36 to 76.30, F1 81.51 to 82.51 - better on all five
+   seeds, and the gap to the batch run from 1.71 to 0.71. A two-record customer still joins on
+   one of its two: requiring more than half lifted precision to 92.61 but cut recall to 71.00
+   (F1 80.33). Also rejected in a trial: a mean-score rule and a veto on any clear non-match.
+   About 18 ms a record either way.
 6. **The batch run's rules, online.** Built: stewards' overrides (`POST /overrides`, stored in the
    database and read by the batch run too): a "same" merges the two customers at once, a
    "different" stops any later merge across it, and a customer already holding both waits for the
