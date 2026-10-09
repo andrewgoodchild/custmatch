@@ -65,6 +65,13 @@ that are different people share one. A bought number on a sparse sign-up (a new 
 from never linked to always; junk on sight is kept for values no one can own (0000000000, the 555
 area code, fictional ranges). No benchmark score changed.
 
+Also added: `suspect_records.csv`, records that look entered in bad faith or by a bot, for
+review - profanity in a name or email (the LDNOOBW list, downloaded on first use, without the 36
+words that are real names: Hooker, Dick, Felch...), a disposable email domain, or a random-looking
+email user name that shares nothing with the record's names. It flagged none of 5 million North
+Carolina voters, nor any record in the held-out public and generated files, and changes no
+match. 2.4 s at a million records; `"suspect_records": false` turns it off.
+
 Dependencies: duckdb, jellyfish and kuzu are gone. The opt-in `"blocking": "fixed"/"learned"`
 modes pair records in numpy instead of a DuckDB self-join (identical pairs, about 2 s slower at a
 million records) and use custmatch's own Soundex (identical to jellyfish's on every Latin-script

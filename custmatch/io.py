@@ -98,7 +98,7 @@ KNOWN_KEYS = {
     "blocking_recall", "lsh_blocking", "check_large_blocks", "rich_features", "record_dates", "matcher_model",
     "match_weight_feature", "max_cluster", "min_precision", "review_band", "overrides", "trusted_ids", "trusted_max", "twin_guard",
     "unique_sources", "stability_margin", "identity_events",
-    "cookie_max_identities", "cookie_max_records", "cookie_name_check", "household_postcode_join", "placeholders",
+    "cookie_max_identities", "cookie_max_records", "cookie_name_check", "household_postcode_join", "placeholders", "suspect_records",
     "survivorship", "golden_fields", "source_priority", "contact_confidence", "hash_fields", "hash_salt_env",
     "minimal_outputs", "llm_fields", "_name_skeleton", "threshold_rule"}
 
@@ -206,6 +206,9 @@ def load_config(cfg, base_dir, data=None, whole_config=True):
         df["updated_at"] = t.dt.strftime("%Y-%m-%dT%H:%M:%S").fillna("")
     from . import country
     df = country.normalise(df, cfg)
+    if cfg.get("hash_fields") and cfg.get("suspect_records", True) and whole_config:
+        from . import suspect                     # in plain text: once hashed a word is not a word
+        df.attrs["suspect"] = suspect.flag(df, suspect.profanity_words())
     if cfg.get("hash_fields"):
         if cfg.get("placeholders"):               # found in plain text: once hashed, "test test" is not
             from .placeholders import blank

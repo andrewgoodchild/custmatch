@@ -162,6 +162,27 @@ flagged part is blanked ("maria unknown" keeps "maria"), and `placeholders.csv` 
 record touched. Phones in the reserved fictional range (xxx-555-0100 to 0199) are blanked with
 them. Off by default (see "Households, fake contacts and placeholders" below).
 
+**Suspect records.** `suspect_records.csv` lists records that look entered in bad faith or by a
+bot, for a person to review; matching is not changed. Three reasons:
+
+- *profanity in name / email*: a first name or surname that is, as a whole, a word on the
+  LDNOOBW English list (CC BY 4.0, downloaded on first use, pinned and checksummed), or a
+  whole word of the email's user part. A word that is a real name is never flagged: 36 of the
+  list's 279 single words are the first name or surname of at least one of 5 million North
+  Carolina voters - Hooker, Dick, Cumming, Felch, Negro, Bastardo - and are excluded. With that,
+  no record was flagged in the voter files, nor, held out, in historical_50k, febrl3, fake_1000
+  or the generated customer files (`scripts/suspect_research.py`). Whole fields and whole words
+  only: "beaner-young", "na'shota", Scunthorpe and cocktail@ are not flagged.
+- *disposable email*: a throwaway-mail domain (mailinator, guerrillamail, 10minutemail...).
+- *random-looking email*: a part of the user name of 8 or more characters mixing letters and
+  digits, alternating them (k7f2z9) or with under 15% vowels, that shares nothing with the
+  record's names (`xk7fq2zr9p@`, not `jsmith84@`). A bot's random phone numbers cannot be told
+  from real ones one at a time; a bot's default number is shared, and caught as junk.
+
+It costs 2.4 seconds at a million records. A list that cannot be downloaded skips the
+profanity check with a warning in `summary.json`. With `"hash_fields"`, the check runs on the
+plain text before hashing. `"suspect_records": false` turns it off.
+
 ## 2. Label some pairs
 
 The matcher learns from pairs labelled "same person" (1) or "different" (0). **Label at least
@@ -222,6 +243,7 @@ custmatch run config.json --labels labels.csv --out results/
 | `golden_records.csv` | one row per customer: the surviving value of each field |
 | `shared_and_junk_contacts.csv` | emails and phones classified `junk` (never used as evidence) or `household` (shared by different customers) |
 | `links.csv` | every accepted link: score, the evidence in words, and whether it is a bridge - weakest first |
+| `suspect_records.csv` | records that look entered in bad faith or by a bot - profanity, a disposable or random-looking email - for review; matching ignores it |
 | `summary.json` | counts, the chosen threshold, its cross-fitted quality, and warnings |
 | `state/` | the records, trained forest and threshold, for `custmatch add` |
 
@@ -848,7 +870,8 @@ config; use the same key for runs you compare. Recognisably fake values (test@te
 **Other controls.**
 
 - `"minimal_outputs": true` skips the files that repeat personal data: `golden_records.csv`,
-  `shared_and_junk_contacts.csv`, `placeholders.csv`, and identifier values in `cookies.csv`.
+  `shared_and_junk_contacts.csv`, `placeholders.csv`, `suspect_records.csv`, and identifier values
+  in `cookies.csv`.
 - `custmatch forget erase.csv --state results/ --out results2/` handles an erasure request: the
   records are removed from the customers, the links and the saved state, and the deletion is
   logged by record key only. Delete older output folders yourself.

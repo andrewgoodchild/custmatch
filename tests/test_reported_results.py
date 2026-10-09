@@ -1011,3 +1011,17 @@ def test_patterned_number_claims():
                for v in ("default", "twin_guard", "active", "twin_guard_active"))
     assert "With random labels it passed {:.0f}% of repeats here".format(
         s["default"]["scenarios"]["no_surname_email"]["passed_pct"]) in _flat(GUIDE)
+
+
+def test_suspect_record_claims():
+    """docs/guide.md "Suspect records": the real-name exclusion, the zero false flags and the
+    time come from suspect_research.json, and the module's list is the one derived there."""
+    from custmatch import suspect
+    r = load("suspect_research.json")
+    flat = _flat(GUIDE)
+    assert r["real_names_match_the_module"] and len(r["real_names"]) == len(suspect.REAL_NAMES)
+    assert f"{len(r['real_names'])} of the list's {r['single_words']} single words" in flat
+    assert all(v["flagged"] == 0 for v in r["ncvr"].values())
+    assert all(v["flagged"] == 0 for v in r["held_out"].values())
+    assert f"It costs {r['million']['seconds']:.1f} seconds at a million records" in flat
+    assert f"{r['million']['seconds']:.1f} s at a million records" in (ROOT / "CHANGELOG.md").read_text()

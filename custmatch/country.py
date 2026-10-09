@@ -252,7 +252,11 @@ NICKNAME_FILES = {"en": "nicknames.csv", "au_uk": "nicknames_au_uk.csv"}
 # third-party data is not shipped: fetched once, pinned and checked, into the data folder
 THIRD_PARTY = {"nicknames.csv": (
     "https://raw.githubusercontent.com/carltonnorthern/nicknames/ed160b3/names.csv",      # Apache 2.0
-    "e6a4e5a55ca5b47a4146dbc118f26c71c63053d4b79ca9659de8e74efb65847e")}
+    "e6a4e5a55ca5b47a4146dbc118f26c71c63053d4b79ca9659de8e74efb65847e"),
+    "profanity_en.txt": (       # suspect.py; LDNOOBW, CC BY 4.0
+    "https://raw.githubusercontent.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words/"
+    "5faf2ba42d7b1c0977169ec3611df25a3c08eb13/en",
+    "af851ecef1d5f212caba17339b12ac39cc2fef7d78c74876f67237644fcee8bd")}
 
 
 def data_dir():

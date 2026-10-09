@@ -211,6 +211,15 @@ def run(config_path, labels_path, out_dir, seed=0, log=print, model_dir=None, pr
         # saved with the state: `add` must build the same name features whatever its batch holds
         cfg["_name_skeleton"] = "name_skeleton" in df.columns
     n = len(df)
+    suspect_flags, profanity_list = {}, True
+    if cfg.get("suspect_records", True):          # for review only: matching is not affected
+        from . import suspect
+        if "suspect" in df.attrs:
+            suspect_flags = df.attrs["suspect"]
+        else:
+            words = suspect.profanity_words()
+            profanity_list = words is not None
+            suspect_flags = suspect.flag(df, words)
     fake_name = fake_addr = np.zeros(n, bool)
     if cfg.get("placeholders"):
         # placeholder names / addresses ("test test", "123 main st") are not evidence: blank them
@@ -447,6 +456,9 @@ def run(config_path, labels_path, out_dir, seed=0, log=print, model_dir=None, pr
                       "name": (raw.first_name + " " + raw.last_name)[flagged],
                       "address": (raw.addr_number + " " + raw.addr_street)[flagged]}
                      ).to_csv(out / "placeholders.csv", index=False)
+    if cfg.get("suspect_records", True) and not minimal:
+        from . import suspect
+        suspect.table(df, suspect_flags).to_csv(out / "suspect_records.csv", index=False)
     link_table = explain.links(df, profiles, pairs, X_cand, score, th, io.key(df), cust_id)
     link_table.to_csv(out / "links.csv", index=False)
     if not minimal:
@@ -482,6 +494,7 @@ def run(config_path, labels_path, out_dir, seed=0, log=print, model_dir=None, pr
         "junk_contact_values": sum(c == "junk" for p in profiles.values() for c, _ in p.values()),
         "shared_contact_values": sum(c == "household" for p in profiles.values() for c, _ in p.values()),
         "warnings": [],
+        "suspect_records": len(suspect_flags),
     }
     if saved is None and not (ly & (folds >= 0)).any():
         summary["warnings"].append("no randomly drawn labelled pair is a match, so the threshold could "
@@ -500,6 +513,9 @@ def run(config_path, labels_path, out_dir, seed=0, log=print, model_dir=None, pr
     bad = io.unknown_keys(cfg)
     if bad:
         summary["warnings"].append("config keys custmatch does not use, so they had no effect: " + ", ".join(bad))
+    if not profanity_list:
+        summary["warnings"].append("the profanity list could not be downloaded, so suspect_records.csv does not "
+                                   "check for profanity; copy it into the data folder to check offline")
     if cfg.get("twin_guard") and "first_name" in cfg.get("hash_fields", []):
         summary["warnings"].append("twin_guard is off: hashed first names cannot be told apart from typos")
     if held_out and held_out.get("min_precision_met") is False:

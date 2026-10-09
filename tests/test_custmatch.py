@@ -720,6 +720,62 @@ def test_a_made_up_mobile_shared_by_nameless_sign_ups_is_junk():
     assert cust["3128675309"][0] == "junk" and cust["2065550199"][0] != "junk"
 
 
+def test_suspect_records_are_flagged_without_flagging_real_names():
+    from custmatch import suspect
+    words = frozenset({"fuck", "shit", "hooker", "two girls one cup"}) - suspect.REAL_NAMES
+    df = pd.DataFrame({
+        "first_name": ["fuck", "john", "mary", "bob", "ann", "joe", "lee", "two", "na'shota"],
+        "last_name": ["you", "hooker", "dickens", "scunthorpe", "smith", "", "wu", "girls one cup", "lytle"],
+        "email": ["a@mail.com", "jhooker@mail.com", "mary.dickens@mail.com", "bob@mail.com", "ann@mailinator.com",
+                  "xk7fq2zr9p@gmail.com", "shit.happens@mail.com", "b@mail.com", "leewu1984@mail.com"]})
+    got = suspect.flag(df, words)
+    assert got == {0: ["profanity in name"], 7: ["profanity in name"], 6: ["profanity in email"],
+                   4: ["disposable email"], 5: ["random-looking email"]}
+    assert suspect.flag(df.assign(first_name="xkfq"), None).get(5) is None   # built from the name: xk7fq...
+    assert not suspect.flag(df, None).get(8)            # leewu1984: built from a name, not random
+
+
+def test_suspect_records_are_written_and_never_change_matching(world, monkeypatch):
+    from custmatch import suspect
+    tmp, truth, _ = world
+    all_candidate_labels(tmp, truth, tmp / "labels.csv")
+    crm = pd.read_csv(tmp / "crm.csv", dtype=str)
+    crm.loc[0, "email"] = "xk7fq2zr9p@mailinator.com"
+    crm.to_csv(tmp / "crm_s.csv", index=False)
+    cfg = json.loads((tmp / "config.json").read_text())
+    cfg["sources"][0]["path"] = "crm_s.csv"
+    (tmp / "suspect.json").write_text(json.dumps(cfg))
+    (tmp / "suspect_off.json").write_text(json.dumps(cfg | {"suspect_records": False}))
+    monkeypatch.setattr(suspect, "profanity_words", lambda: frozenset({"fuck"}))
+    on = pipeline.run(tmp / "suspect.json", tmp / "labels.csv", tmp / "out_s", log=lambda *_: None)
+    off = pipeline.run(tmp / "suspect_off.json", tmp / "labels.csv", tmp / "out_s_off", log=lambda *_: None)
+    t = pd.read_csv(tmp / "out_s" / "suspect_records.csv", dtype=str)
+    assert on["suspect_records"] == 1 and t.record_id.tolist() == [crm.id[0]] and "disposable" in t.reasons[0]
+    assert not (tmp / "out_s_off" / "suspect_records.csv").exists() and off["suspect_records"] == 0
+    a = pd.read_csv(tmp / "out_s" / "clusters.csv", dtype=str)
+    b = pd.read_csv(tmp / "out_s_off" / "clusters.csv", dtype=str)
+    assert a.equals(b)                                   # a flag for review, never a change
+    monkeypatch.setattr(suspect, "profanity_words", lambda: None)   # the list could not be downloaded
+    s = pipeline.run(tmp / "suspect.json", tmp / "labels.csv", tmp / "out_s2", log=lambda *_: None)
+    assert s["suspect_records"] == 1 and any("profanity list could not be downloaded" in w for w in s["warnings"])
+
+
+def test_suspect_records_are_found_before_names_and_emails_are_hashed(world, monkeypatch):
+    from custmatch import suspect
+    tmp, _, _ = world
+    crm = pd.read_csv(tmp / "crm.csv", dtype=str)
+    crm.loc[0, "fname"], crm.loc[1, "email"] = "fuck", "ann@mailinator.com"
+    crm.to_csv(tmp / "crm_h.csv", index=False)
+    cfg = json.loads((tmp / "config.json").read_text())
+    cfg["sources"][0]["path"] = "crm_h.csv"
+    cfg["hash_fields"] = ["first_name", "last_name", "email"]
+    monkeypatch.setenv("CUSTMATCH_SALT", "test-salt")
+    monkeypatch.setattr(suspect, "profanity_words", lambda: frozenset({"fuck"}))
+    df, _ = io.load_config(cfg, tmp)
+    assert df.first_name.iloc[0] != "fuck"             # hashed
+    assert df.attrs["suspect"] == {0: ["profanity in name"], 1: ["disposable email"]}
+
+
 def test_large_blocks_are_kept_only_when_their_pairs_match():
     """An oversized block whose sampled pairs the model calls matches is one big entity; one whose
     pairs it rejects (junk, or many people) stays skipped; the pair budget caps what is added."""
