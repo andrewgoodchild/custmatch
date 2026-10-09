@@ -660,12 +660,34 @@ def test_domain_typos_are_fixed_but_real_domains_are_not():
     assert country.email("jo.bloggs+shop@gmial.com") == "jobloggs@gmail.com"
 
 
-def test_common_fake_phone_numbers_are_junk():
-    from custmatch.core import syntactic_junk
-    for fake in ("61400000000", "0400000000", "61412345678", "0411111111", "61491570156", "61255501234"):
+def test_fake_numbers_on_sight_and_patterned_numbers():
+    """Reserved and impossible numbers are junk on sight; numbers that only look made up - which
+    people also buy as "gold" numbers - are patterned, and need strangers to share them."""
+    from custmatch.core import PATTERNED_NUMBERS, syntactic_junk, syntactic_junk_mask
+    for fake in ("0000000000", "5551234567", "61491570156", "61255501234"):
         assert syntactic_junk(fake), fake
-    for real in ("61412345670", "61293745521", "61400514096"):
-        assert not syntactic_junk(real), real
+    patterned = ["61400000000", "0400000000", "61412345678", "0411111111", "0412121212", "61412121212",
+                 "0123123123", "3128675309", "0423456789", "0498765432"]
+    assert syntactic_junk_mask(patterned, PATTERNED_NUMBERS).all()
+    assert not any(syntactic_junk(v) for v in patterned)
+    real = ["61412345670", "61293745521", "61400514096", "0412312345", "2065550142"]
+    assert not syntactic_junk_mask(real, PATTERNED_NUMBERS).any() and not any(syntactic_junk(v) for v in real)
+
+
+def test_a_bought_gold_number_stays_personal_until_strangers_share_it():
+    from custmatch import households
+    from custmatch.core import profile_contacts
+    own = [("ann", "lee", "4", "elm st", "", f"ann{k}@mail.com", "0411111111", "", "") for k in range(5)]
+    strangers = [(f, s, "", "", "", f"{f}@mail.com", "0412121212", "", "")
+                 for f, s in (("bob", "wu"), ("cal", "diaz"), ("dee", "ross"))]
+    nameless = [("", "", "", "", "", f"u{k}@mail.com", "0423456789", "", "") for k in range(3)]
+    df = _people(own + strangers + nameless)
+    prof = profile_contacts(df, "phone")
+    assert prof["0411111111"][0] != "junk"          # one person's gold number, on all her records
+    assert prof["0412121212"][0] == "junk"          # the same pattern typed by three strangers
+    assert prof["0423456789"][0] == "junk"          # three nameless sign-ups with different emails
+    cust = households.profile_by_customer(df, "phone", np.arange(len(df)))
+    assert cust["0411111111"][0] != "junk" and cust["0412121212"][0] == "junk"
 
 
 def test_blank_addresses_do_not_make_a_junk_email_look_like_a_household():

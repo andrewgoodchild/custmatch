@@ -37,7 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import au_validate as AU  # noqa: E402
 import cdp_comparison as C  # noqa: E402
 from custmatch import io, labels, pipeline  # noqa: E402
-from custmatch.core import components, syntactic_junk  # noqa: E402
+from custmatch.core import components, looks_fake  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "results/cdp_reassess.json"
@@ -114,7 +114,7 @@ def setup(name, tmp, transform=None):
 
 
 def segment_grid(df, ev, seed, pid, hh, email, owners):
-    from custmatch.core import syntactic_junk as junk
+    from custmatch.core import looks_fake as junk
     em, ph = df.email, df.phone
     out = {}
     for lim, block, ck in itertools.product((1, 2, 5), (3, 5, 10, 20, None), (5, 1)):
@@ -191,7 +191,7 @@ def main():
             # the email a customer would be contacted at: real ones only (no junk, no value on
             # more than 10 records - a placeholder), and who actually uses each
             counts = df.email.value_counts()
-            email = np.array([e if e and not syntactic_junk(e) and counts[e] <= 10 else "" for e in df.email])
+            email = np.array([e if e and not looks_fake(e) and counts[e] <= 10 else "" for e in df.email])
             owners = defaultdict(set)
             for e, p in zip(email, pid):
                 if e:

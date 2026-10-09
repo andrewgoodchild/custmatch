@@ -24,36 +24,62 @@ FAMILY_MAX = 20         # above this an address is group quarters, not a family
 HOUSEHOLD_DIVERSITY = 0.5
 THRESHOLDS = np.round(np.arange(0.05, 0.96, 0.05), 2)
 
-JUNK_PATTERNS = [
+JUNK_PATTERNS = [                                       # values no one can own: junk on sight
     re.compile(r"^(.)\1{6,}$"),                        # 0000000, aaaaaaa
     re.compile(r"^(?:0123456789|1234567890|9876543210)$"),
     re.compile(r"^5{3}\d{7}$"),                        # 555-xxx-xxxx
-    re.compile(r"^\d*(\d)\1{6,}$"),                     # 0400000000, 0411111111
-    re.compile(r"^\d*12345678\d?$"),                  # 0412345678
     re.compile(r"^61491570\d{3}$"),                     # ACMA fictional mobiles (E.164)
     re.compile(r"^61[2378](?:5550|7010)\d{4}$"),         # ACMA fictional landlines (E.164)
     re.compile(r"^(?:test|asdf|none|noreply|no|xxx+|abc|a)@"),
     re.compile(r"@(?:test|example|none|xxx)\.(?:com|org|net)$"),
     re.compile(r"^(?:mailinator|yopmail)\."),
 ]
+# Numbers that look made up but can be real: people buy "gold" numbers (0411 111111, 0412 121212).
+# A pattern alone is not enough - such a number is junk only when PATTERN_MIN_RECORDS or more
+# records carry it and they are different people (profile_contacts).
+PATTERNED_NUMBERS = [
+    re.compile(r"^\d*(\d)\1{6,}$"),                     # 0400000000, 0411111111
+    re.compile(r"^\d*12345678\d?$"),                  # 0412345678
+    re.compile(r"^\d*(?:0123456|1234567|2345678|3456789|9876543|8765432|7654321|6543210)$"),   # ends in a run of 7
+    re.compile(r"^\d*?(\d\d)\1{3,}$"),                 # a pair 4+ times at the end: 0412121212
+    re.compile(r"^\d*?(\d{3})\1{2,}$"),               # a triple 3+ times: 0123123123
+    re.compile(r"^\d*8675309$"),                       # 867-5309, the song's number, in any area code
+]
+PATTERN_MIN_RECORDS = 3
 
 
 def syntactic_junk(v):
     return any(p.search(v) for p in JUNK_PATTERNS)
 
 
-def syntactic_junk_mask(values):
-    """syntactic_junk for many values: each pattern in one vectorised pass (Python's regex
-    engine, since some patterns use backreferences). Identical results, without a Python call
-    per value per pattern (6 s of a million-record run)."""
+def looks_fake(v):
+    """Junk on sight, or a patterned number: what the benchmark scripts' generators treat as fake."""
+    return syntactic_junk(v) or any(p.search(v) for p in PATTERNED_NUMBERS)
+
+
+def syntactic_junk_mask(values, patterns=None):
+    """syntactic_junk for many values (or `patterns`, e.g. PATTERNED_NUMBERS): each pattern in one
+    vectorised pass (Python's regex engine, since some patterns use backreferences). Identical
+    results, without a Python call per value per pattern (6 s of a million-record run)."""
     import warnings
     s = pd.Series(list(values), dtype=object)
     mask = np.zeros(len(s), dtype=bool)
     with warnings.catch_warnings():               # the patterns' groups are for backreferences, not extraction
         warnings.filterwarnings("ignore", message="This pattern is interpreted as a regular expression")
-        for p in JUNK_PATTERNS:
+        for p in JUNK_PATTERNS if patterns is None else patterns:
             mask |= s.str.contains(p, regex=True, na=False).to_numpy(dtype=bool)
     return mask
+
+
+def patterned_junk(values, n, names, addr_diversity, other_contacts_differ):
+    """A patterned number (PATTERNED_NUMBERS) carried by PATTERN_MIN_RECORDS or more records
+    that are different people - mostly different names, or, with no names, mostly different
+    other contacts - and not one address: the pattern and the strangers confirm each other. One
+    person's bought gold number shares their name."""
+    pattern = syntactic_junk_mask(values, PATTERNED_NUMBERS)
+    strangers = (np.asarray(names) > JUNK_DIVERSITY) | np.asarray(other_contacts_differ)
+    return (pattern & (np.asarray(n) >= PATTERN_MIN_RECORDS) & strangers
+            & ~(np.asarray(addr_diversity) <= JUNK_DIVERSITY))
 
 
 # ---------------------------------------------------------------- stage 1: profile contacts
@@ -85,9 +111,13 @@ def profile_contacts(df, field, aware=True):
     # the same address. A big household is diverse in surname but NOT in address.
     junk = syntax | ((n >= JUNK_MIN_RECORDS) & (diversity > JUNK_DIVERSITY)
                      & ~(addr_diversity <= JUNK_DIVERSITY))
+    other = np.zeros(len(n), bool)
     if field in OTHER_CONTACT and OTHER_CONTACT[field] in sub:
-        junk |= contact_junk(field, sub[OTHER_CONTACT[field]].to_numpy(), sub[field].to_numpy(), n, diversity,
-                             stats.with_surname.to_numpy(), addr_diversity)
+        args = (field, sub[OTHER_CONTACT[field]].to_numpy(), sub[field].to_numpy(), n, diversity,
+                stats.with_surname.to_numpy(), addr_diversity)
+        junk |= contact_junk(*args)
+        other = contact_junk(*args, min_records=PATTERN_MIN_RECORDS)
+    junk |= patterned_junk(stats.index, n, diversity, addr_diversity, other)
     # DIFFERENT people (distinct first names) sharing a surname or an address: a household.
     # One person's records duplicated across sources share a first name, so stay "personal".
     household = ~junk & (stats.first_names.to_numpy() >= 2) & (
@@ -100,7 +130,7 @@ def profile_contacts(df, field, aware=True):
 OTHER_CONTACT = {"email": "phone", "phone": "email"}
 
 
-def contact_junk(field, values, groups, n, names, with_surname, addr_diversity):
+def contact_junk(field, values, groups, n, names, with_surname, addr_diversity, min_records=JUNK_MIN_RECORDS):
     """A contact shared by many records that carry many different other contacts - one email with
     a dozen mobiles, one mobile with a dozen emails - and agree on no surname or address. People
     reuse the same fake email or mobile, and it collects whatever real contact they also gave;
@@ -111,9 +141,9 @@ def contact_junk(field, values, groups, n, names, with_surname, addr_diversity):
     o = pd.Series(np.asarray(values, dtype=object)).where(lambda s: s != "")
     g = o.groupby(np.asarray(groups, dtype=object), sort=True)
     distinct, count = g.nunique().to_numpy(), g.count().to_numpy()
-    diverse = (count >= JUNK_MIN_RECORDS) & (distinct / np.maximum(count, 1) > JUNK_DIVERSITY)
+    diverse = (count >= min_records) & (distinct / np.maximum(count, 1) > JUNK_DIVERSITY)
     family = (np.asarray(with_surname) >= 2) & (np.asarray(names) <= JUNK_DIVERSITY)
-    return (np.asarray(n) >= JUNK_MIN_RECORDS) & diverse & ~family & ~(np.asarray(addr_diversity) <= JUNK_DIVERSITY)
+    return (np.asarray(n) >= min_records) & diverse & ~family & ~(np.asarray(addr_diversity) <= JUNK_DIVERSITY)
 
 
 def name_and_address_diversity(n, first_names, surnames, with_surname, addrs, with_addr):

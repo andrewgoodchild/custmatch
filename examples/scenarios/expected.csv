@@ -739,3 +739,13 @@ fake_mobile_many_emails,9,billing:fakemobile9_6,crm:fakemobile9_9,different
 fake_mobile_many_emails,9,crm:fakemobile9_7,billing:fakemobile9_8,different
 fake_mobile_many_emails,9,crm:fakemobile9_7,crm:fakemobile9_9,different
 fake_mobile_many_emails,9,billing:fakemobile9_8,crm:fakemobile9_9,different
+gold_number,0,crm:gold_number0a,billing:gold_number0b,same
+gold_number,1,crm:gold_number1a,billing:gold_number1b,same
+gold_number,2,crm:gold_number2a,billing:gold_number2b,same
+gold_number,3,crm:gold_number3a,billing:gold_number3b,same
+gold_number,4,crm:gold_number4a,billing:gold_number4b,same
+gold_number,5,crm:gold_number5a,billing:gold_number5b,same
+gold_number,6,crm:gold_number6a,billing:gold_number6b,same
+gold_number,7,crm:gold_number7a,billing:gold_number7b,same
+gold_number,8,crm:gold_number8a,billing:gold_number8b,same
+gold_number,9,crm:gold_number9a,billing:gold_number9b,same

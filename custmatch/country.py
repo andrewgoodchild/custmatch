@@ -36,8 +36,9 @@ Each step can be switched off for measurement with "normalise": {"phone": false,
   national_id  the country's identifier checked (US: an SSN that is never issued, or a known
              placeholder such as 123-45-6789, is blanked - it is not evidence of anything).
 
-Fake numbers need no step here: core.JUNK_PATTERNS recognises long runs of one digit, runs like
-12345678, and ACMA's fictional ranges once numbers are in E.164 form.
+Fake numbers need no step here: core.JUNK_PATTERNS recognises ACMA's fictional ranges once
+numbers are in E.164 form, and core.PATTERNED_NUMBERS runs of one digit and sequences like
+12345678 - those only when strangers share them, since people buy such numbers.
 """
 import csv
 import re

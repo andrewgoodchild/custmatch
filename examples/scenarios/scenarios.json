@@ -98,5 +98,9 @@
  "fake_mobile_many_emails": {
   "description": "Nameless sign-ups, each with their own email, all typing one made-up mobile",
   "expected": "different"
+ },
+ "gold_number": {
+  "description": "A bought gold mobile ((212) 222-2222): a sign-up with only a first name and it",
+  "expected": "same"
  }
 }

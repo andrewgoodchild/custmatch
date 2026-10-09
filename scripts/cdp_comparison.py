@@ -200,11 +200,11 @@ def segment_run(df, ev, order_seed, normalised, tuned=False):
                for c, e, p, u in zip(ev.cookie, ev_em, ev_ph, ev.user_id)]
     order = np.random.default_rng(order_seed).permutation(len(stream))
     if tuned:
-        from custmatch.core import syntactic_junk
+        from custmatch.core import looks_fake
         common = {("email", v) for v, c in em.value_counts().items() if v and c > 10} | \
                  {("phone", v) for v, c in ph.value_counts().items() if v and c > 10}
         prof = segment([stream[k] for k in order], limits={"user_id": 1, "email": 1, "phone": 1},
-                       blocked=lambda t, v: t in ("email", "phone") and (syntactic_junk(v) or (t, v) in common))
+                       blocked=lambda t, v: t in ("email", "phone") and (looks_fake(v) or (t, v) in common))
     else:
         prof = segment([stream[k] for k in order])
     return np.array([prof[i] for i in range(len(df))])

@@ -32,6 +32,9 @@ def test_realtime_replay_keeps_up_with_the_batch_run():
     spec = importlib.util.spec_from_file_location("replay_test", ROOT / "server/replay_test.py")
     rp = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(rp)
-    r = rp.replay(first=0.5, seed=0)
-    assert r["agreement_f1"] >= 85, r
-    assert r["realtime_f1_vs_truth"] >= r["batch_f1_vs_truth"] - 3, r
+    # the mean of three seeds, as the published figures are: one seed's real-time F1 swings by
+    # about 3 points either way with small changes to the first batch's model
+    runs = [rp.replay(first=0.5, seed=seed) for seed in (0, 1, 2)]
+    mean = {k: sum(r[k] for r in runs) / len(runs) for k in ("agreement_f1", "realtime_f1_vs_truth", "batch_f1_vs_truth")}
+    assert mean["agreement_f1"] >= 85, runs
+    assert mean["realtime_f1_vs_truth"] >= mean["batch_f1_vs_truth"] - 3, runs

@@ -44,7 +44,7 @@ import au_validate as AU  # noqa: E402
 import cdp_comparison as C  # noqa: E402
 import cdp_reassess as R  # noqa: E402
 from custmatch import labels, pipeline  # noqa: E402
-from custmatch.core import components, syntactic_junk  # noqa: E402
+from custmatch.core import components, looks_fake  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "results/separation.json"
@@ -110,7 +110,7 @@ def outcomes(cust, df, keys, pid, contact_email=None, newest=False):
     for c, p in zip(cust, pid):
         members[c].add(p)
     counts = df.email.value_counts()
-    real = np.array([e if e and not syntactic_junk(e) and counts[e] <= 10 else "" for e in df.email])
+    real = np.array([e if e and not looks_fake(e) and counts[e] <= 10 else "" for e in df.email])
     addr = (df.addr_number + " " + df.addr_street).str.strip().to_numpy()
     when = df.updated_at.to_numpy()
 
@@ -193,7 +193,7 @@ def main():
                        for c, e, p, u in zip(ev.cookie, ev.email_n, ev.phone_n, ev.user_id)]
             order = np.random.default_rng(seed).permutation(len(stream))
             prof = C.segment([stream[k] for k in order], limits={"user_id": 1, "email": 1, "phone": 1},
-                             blocked=lambda t, v: t in ("email", "phone") and (syntactic_junk(v) or (t, v) in common))
+                             blocked=lambda t, v: t in ("email", "phone") and (looks_fake(v) or (t, v) in common))
             r["cdp_tuned"] = outcomes([prof[i] for i in range(len(df))], df, keys, pid)
             r["cdp_tuned_newest"] = outcomes([prof[i] for i in range(len(df))], df, keys, pid, newest=True)
             # custmatch: 300 random + 700 active labels

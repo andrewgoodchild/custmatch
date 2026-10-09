@@ -26,8 +26,9 @@ import pandas as pd
 from rapidfuzz.distance import JaroWinkler
 from rapidfuzz.process import cdist
 
-from .core import (FAMILY_MAX, HOUSEHOLD_DIVERSITY, JUNK_DIVERSITY, JUNK_MIN_RECORDS, OTHER_CONTACT,
-                   contact_junk, name_and_address_diversity, syntactic_junk_mask)
+from .core import (FAMILY_MAX, HOUSEHOLD_DIVERSITY, JUNK_DIVERSITY, JUNK_MIN_RECORDS, OTHER_CONTACT, PATTERN_MIN_RECORDS,
+                   contact_junk, name_and_address_diversity, patterned_junk,
+                   syntactic_junk_mask)
 
 SUFFIX = {"avenue": "ave", "av": "ave", "street": "st", "str": "st", "drive": "dr", "drv": "dr",
           "road": "rd", "court": "ct", "circle": "cir", "lane": "ln", "place": "pl",
@@ -68,9 +69,13 @@ def profile_by_customer(df, field, customers):
     n, k = rec.n.to_numpy(), cus.k.to_numpy()
     syntax = syntactic_junk_mask(rec.index)
     junk = syntax | ((n >= JUNK_MIN_RECORDS) & (div > JUNK_DIVERSITY) & ~(adiv <= JUNK_DIVERSITY))
+    other = np.zeros(len(n), bool)
     if field in OTHER_CONTACT and OTHER_CONTACT[field] in df:
-        junk |= contact_junk(field, df[OTHER_CONTACT[field]][has].to_numpy(), df[field][has].to_numpy(), n,
-                             np.asarray(div), rec.ln_n.to_numpy(), np.asarray(adiv))
+        args = (field, df[OTHER_CONTACT[field]][has].to_numpy(), df[field][has].to_numpy(), n,
+                np.asarray(div), rec.ln_n.to_numpy(), np.asarray(adiv))
+        junk |= contact_junk(*args)
+        other = contact_junk(*args, min_records=PATTERN_MIN_RECORDS)
+    junk |= patterned_junk(rec.index, n, np.asarray(div), np.asarray(adiv), other)
     household = ~junk & (k >= 2) & ((cdiv <= HOUSEHOLD_DIVERSITY) | (cadiv <= 0.5))
     weight = np.where(junk, 0.0, np.where(household, 0.35, 1.0 / (1.0 + np.log1p(n - 1))))
     cls = np.where(junk, "junk", np.where(household, "household", "personal"))

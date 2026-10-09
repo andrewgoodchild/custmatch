@@ -59,6 +59,11 @@ patent applicants from 6.93 to 75.88 clustered F1 (`scripts/large_block_check.py
 an email on 8+ records with mostly different mobiles, or a mobile with mostly different emails,
 and no shared surname or address, is junk - the made-up mobile typed on nameless sign-ups (a new
 scenario, "Nameless sign-ups ... all typing one made-up mobile", failed every draw before it).
+Numbers that only look made up - runs, repeated pairs and triples, 867-5309 - are no longer
+junk on sight, since people buy them as "gold" numbers: they are junk when 3 or more records
+that are different people share one. A bought number on a sparse sign-up (a new scenario) went
+from never linked to always; junk on sight is kept for values no one can own (0000000000, the 555
+area code, fictional ranges). No benchmark score changed.
 
 Dependencies: duckdb, jellyfish and kuzu are gone. The opt-in `"blocking": "fixed"/"learned"`
 modes pair records in numpy instead of a DuckDB self-join (identical pairs, about 2 s slower at a

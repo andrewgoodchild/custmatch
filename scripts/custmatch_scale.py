@@ -19,7 +19,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import custmatch_validate as V  # noqa: E402
 from custmatch import io, labels, pipeline  # noqa: E402
-from custmatch.core import block, components, features, profile_contacts, syntactic_junk  # noqa: E402
+from custmatch.core import block, components, features, profile_contacts, looks_fake  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -36,8 +36,8 @@ def scaled(k, tmp):
             d["record_id"] = d.record_id + "-" + tag
             d["last_name"] = d.last_name + tag
             d["addr_street"] = d.addr_street + " " + tag
-            d["email"] = [e if (not e or syntactic_junk(e)) else f"{tag}.{e}" for e in d.email]
-            d["phone"] = [p if (not p or syntactic_junk(p)) else f"{c:03d}{p}" for p in d.phone]
+            d["email"] = [e if (not e or looks_fake(e)) else f"{tag}.{e}" for e in d.email]
+            d["phone"] = [p if (not p or looks_fake(p)) else f"{c:03d}{p}" for p in d.phone]
             parts.append(d)
         pd.concat(parts, ignore_index=True).to_parquet(tmp / f"{name}.parquet", index=False)
         cfg = json.load(open(V.CONFIG))

@@ -323,6 +323,19 @@ def scenarios():
         return recs, [(recs[i]["id"], recs[j]["id"], "different") for i in range(10) for j in range(i + 1, 10)]
     different("fake_mobile_many_emails", "Nameless sign-ups, each with their own email, all typing one made-up mobile",
               fake_mobile)
+
+    golds = []
+
+    def gold(g, p, a, b):
+        # a bought "gold" number looks made up but is hers alone: the sign-up has nothing else to link by
+        if not golds:
+            golds.extend(f"({area}) {d * 3}-{d * 4}" for area in ("212", "415", "206", "713", "602") for d in "2346789")
+            g.r.shuffle(golds)
+        phone = golds.pop()
+        a.update(phone=phone)
+        b.update(last_name="", dob="", address="", email="", phone=phone)
+    same_pair("gold_number", "A bought gold mobile ((212) 222-2222): a sign-up with only a first name and it",
+              gold)
     return S
 
 

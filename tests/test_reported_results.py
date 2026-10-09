@@ -1000,3 +1000,14 @@ def test_large_block_check_and_contact_junk_claims():
     assert s["default_before_contact_junk"]["scenarios"]["fake_mobile_many_emails"]["passed_pct"] == 0
     assert all(s[v]["scenarios"]["fake_mobile_many_emails"]["passed_pct"] == 100
                for v in ("default", "twin_guard", "active", "twin_guard_active"))
+
+
+def test_patterned_number_claims():
+    """docs/guide.md "Scenarios": a bought gold number failed every draw while patterns were junk
+    on sight, and passes every draw now."""
+    s = load("scenarios.json")
+    assert s["default_before_patterned_numbers"]["scenarios"]["gold_number"]["passed_pct"] == 0
+    assert all(s[v]["scenarios"]["gold_number"]["passed_pct"] == 100
+               for v in ("default", "twin_guard", "active", "twin_guard_active"))
+    assert "With random labels it passed {:.0f}% of repeats here".format(
+        s["default"]["scenarios"]["no_surname_email"]["passed_pct"]) in _flat(GUIDE)

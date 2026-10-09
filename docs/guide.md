@@ -651,7 +651,7 @@ wrong person. Two settings, and a warning, are for the second job:
 `examples/scenarios/` is a US customer file built to test, case by case, the things that go
 wrong in customer matching (`scripts/scenarios.py build`). It holds 1,000 ordinary people
 in households - couples sharing addresses, phones and family emails, grown children at home,
-with typos, nicknames, missing fields and mistyped birth dates - and 25 scenarios, each
+with typos, nicknames, missing fields and mistyped birth dates - and 26 scenarios, each
 repeated 10 times with different people. `expected.csv` gives the right answer for every
 scenario pair. custmatch is trained on labels from the ordinary records only. It is a development set, not
 a held-out test: building it found two gaps that were then fixed (below), so its scores flatter
@@ -668,7 +668,7 @@ gives the share passed, mean of three label draws (`scripts/scenarios.py score`)
 | Gmail with dots and a +tag (j.smith+shop@gmail.com / jsmith@gmail.com) | same | 100% | 100% | 100% | 100% |
 | One phone in different formats (+1 206 555 1234 / (206) 555-1234); no email | same | 100% | 100% | 100% | 100% |
 | Day and month of birth swapped | same | 100% | 100% | 100% | 100% |
-| One record has only a first name and email (a web sign-up) | same | 100% | 100% | 100% | 100% |
+| One record has only a first name and email (a web sign-up) | same | 83% | 83% | 100% | 100% |
 | First initial only, with the same email | same | 100% | 100% | 100% | 100% |
 | A double-barrelled surname on one record (Garcia-Lopez / Garcia) | same | 100% | 100% | 100% | 100% |
 | Case, spaces and punctuation (O'BRIEN  JOHN / obrien john) | same | 100% | 100% | 100% | 100% |
@@ -685,7 +685,8 @@ gives the share passed, mean of three label draws (`scripts/scenarios.py score`)
 | A record with one person's name and another's email and phone must not join the two | different | 100% | 100% | 100% | 100% |
 | Sisters at one address, both recorded by first initial only | different | 100% | 100% | 100% | 100% |
 | Nameless sign-ups, each with their own email, all typing one made-up mobile | different | 100% | 100% | 100% | 100% |
-| **Clustered F1 on the background records** | | **97.95** | **97.74** | **99.41** | **99.21** |
+| A bought gold mobile ((212) 222-2222): a sign-up with only a first name and it | same | 100% | 100% | 100% | 100% |
+| **Clustered F1 on the background records** | | **98.12** | **97.92** | **99.39** | **99.19** |
 
 - **Everything but twins passes with ordinary labels.** Name variation, moves, marriage,
   contact formats, spouses, father and son, two John Smiths, reissued phones, junk contacts,
@@ -695,6 +696,11 @@ gives the share passed, mean of three label draws (`scripts/scenarios.py score`)
   scenarios.json, the code at ad62c08 on the same file and labels): with no names, nothing
   disagreed but the emails. Ten different emails on one mobile now make it junk, and every
   repeat passes.
+- **A bought gold mobile** ((212) 222-2222) on a sign-up with only a first name was never linked
+  while numbers that look made up were junk on sight (0%; `default_before_patterned_numbers`,
+  the code at bc0301a on the same file and labels): the number was the only link, and it was
+  thrown away. People buy such numbers, so a pattern now needs strangers to confirm it, and
+  every repeat passes.
 - **Twins are linked every time** without help: they share everything a model counts as
   strong evidence, and twins are too rare for random labels to teach it otherwise.
   `"twin_guard": true` keeps apart records with the same surname and full birth date whose
@@ -702,12 +708,12 @@ gives the share passed, mean of three label draws (`scripts/scenarios.py score`)
   every twin repeat for about 0.2 F1 here, and cost 0.07 on the sparse Australian file
   (81.69 to 81.62). A steward's `same` override still wins.
 - **A sign-up with only a first name and an email** is the most fragile case: a blank surname
-  counts as disagreement, and few random labels cover such a record. It passed every repeat in
-  this build, and 27 of 30 in the previous one (one draw in three missed one repeat in ten). In
+  counts as disagreement, and few random labels cover such a record. With random labels it
+  passed 83% of repeats here (60% to 100% by draw), and every repeat with active learning. In
   earlier runs, made while a Wikidata name list (since removed) was on, random labels missed it
   in up to 90% of repeats and active learning (`custmatch sample --active`) fixed it every time;
   the list made no measurable difference elsewhere, so read this as a fragile case either way.
-  Active learning lifted the background F1 to 99.41. An option scoring blanks as unknown made it
+  Active learning lifted the background F1 to 99.39. An option scoring blanks as unknown made it
   worse (0%) - a blank value the labels never showed is no better understood as "unknown" - and
   was removed in 0.1.0.
 - Building the file found two gaps, now fixed: accented names (Ándréw) missed their nickname
@@ -868,7 +874,12 @@ rooms do, both sides can hash with an agreed key exactly as `"hash_fields"` does
   their mobiles. An email on 8 or more records with mostly different mobiles - or a mobile with
   mostly different emails - and no shared surname or address is junk. This catches the fakes
   typed on sign-ups with no name, where names cannot disagree (the scenario "Nameless sign-ups
-  ... all typing one made-up mobile" below).
+  ... all typing one made-up mobile" below). Only values no one can own are junk on sight
+  (0000000000, the 555 area code, the regulators' fictional ranges, test@ addresses). Numbers
+  that merely look made up - runs (0411 111111, ...2345678), repeated pairs and triples
+  (0412 121212), 867-5309 - are also sold as "gold" numbers, so they need confirming: junk only
+  when 3 or more records carry one and they are different people (different names, or with no
+  names, different other contacts) not at one address. One buyer's records share her name.
 - **Blocking**: records are compared only when they share a name, street, address or trusted
   contact key; oversized blocks are skipped - unless they are one big entity. After training,
   the model scores 50 sampled pairs from each skipped block; a block whose pairs are mostly

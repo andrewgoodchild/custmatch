@@ -71,7 +71,7 @@ def profile_by_cluster(df, field, identity):
     """C1: the current rules, but counting distinct CUSTOMERS where they counted first names,
     and diversities per customer rather than per record."""
     from custmatch.core import (HOUSEHOLD_DIVERSITY, JUNK_DIVERSITY, JUNK_MIN_RECORDS,
-                                syntactic_junk)
+                                looks_fake)
     sub = df[df[field] != ""].assign(_c=identity[(df[field] != "").to_numpy()])
     prof = {}
     for val, g in sub.groupby(field):
@@ -80,7 +80,7 @@ def profile_by_cluster(df, field, identity):
         per = g.groupby("_c").agg(ln=("last_name", "first"), ad=("addr_street", "first"))
         surn = per.ln.nunique() / customers
         addr = per.ad.nunique() / customers
-        if syntactic_junk(val) or (n >= JUNK_MIN_RECORDS and (g.last_name.nunique() / n) > JUNK_DIVERSITY
+        if looks_fake(val) or (n >= JUNK_MIN_RECORDS and (g.last_name.nunique() / n) > JUNK_DIVERSITY
                                    and ((g.addr_number + " " + g.addr_street).nunique() / n) > JUNK_DIVERSITY):
             prof[val] = ("junk", 0.0)
         elif customers >= 2 and (surn <= HOUSEHOLD_DIVERSITY or addr <= 0.5):
