@@ -7,7 +7,15 @@
 Find the records that are the same customer - across your CRM, billing and web sign-ups -
 group them into households, and write one golden record per customer.
 
-![One customer in the steward dashboard: the golden record, and the links between five records from three sources](docs/images/dashboard-customer.png)
+![One customer in the steward dashboard: the golden record, and the links between four records from three sources](docs/images/dashboard-customer.png)
+
+*One customer, James Johnston, found in four records from a web sign-up, the app and a store.
+The golden record at the top takes the best value of each field; "2 value(s)" marks where his
+records disagree, and a steward can pin the right one. Below it, each line is a link the model
+made between two records, green for a score of 0.9 or more, with the evidence in the table:
+"jim" in the app joined through the same email and phone. The dashed line is a* bridge *- the
+only link holding app:a003772 to the rest - so it is the one to check if the customer ever
+looks wrong.*
 
 ## Why
 
@@ -109,7 +117,24 @@ docker compose -f server/docker-compose.yml up -d --build db api   # then see se
 
 ![The review queue: two records side by side, and why the model scored them 60%](docs/images/dashboard-review.png)
 
+*The review queue shows the pairs the model was least sure of, closest calls first. Both records
+here say VINCE, but one has a surname and an email, the other a birth date and a mobile, and
+they share nothing else. The chart explains the 60%: from the base rate, the rare first name
+pushes the score up, and everything that does not agree pulls it back to the threshold (the
+yellow line), where the model kept them apart. A steward answers* Same person *or* Different
+people*; the answer applies at once and teaches the next run.*
+
 ![The model's accuracy against the threshold, and how its scores are spread](docs/images/dashboard-model.png)
+
+*How well the model is doing, and where its line is drawn. Each pair of records gets a score from
+0 to 1, and the* threshold *is the score above which two records count as one person. The left
+chart moves that threshold from 0 to 1: raise it and* precision *(blue - of the records joined,
+the share that truly are one person) rises while* recall *(green - of the true matches, the share
+found) falls. The dashed line is where custmatch set it, the point where the two balance best
+(F1, white), judged on whole customers: here an estimated 92.75% precision and 94.81% recall.
+The right chart counts the pairs at each score. A confident model puts most pairs near 0
+(clearly different) or near 1 (clearly the same); the few in the middle are the ones it sends
+to the review queue.*
 
 [server/README.md](https://github.com/andrewgoodchild/custmatch/blob/main/server/README.md) is the operator guide;
 [docs/design/service.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/design/service.md) the design and its measurements.
