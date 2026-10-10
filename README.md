@@ -57,7 +57,7 @@ golden records ◄─ households ◄─ customers ◄─ threshold chosen on who
 
 | 10 million records | 1 million records | Messy customer data | Ensemble option |
 | :---: | :---: | :---: | :---: |
-| **31 minutes** on one 16-core machine, **96.89** clustered F1 | **71 seconds** on a laptop, **97.99** clustered F1 | **97.3** clustered F1, against Splink's 84.4 | **+0.41** F1 on average, **+1.8** on sparse records |
+| **31 minutes** on one 16-core machine, **96.89** clustered F1 | **71 seconds** on a laptop, **97.99** clustered F1 | **97.3** clustered F1, against [Splink](https://github.com/moj-analytical-services/splink)'s 84.4 | **+0.41** F1 on average, **+1.8** on sparse records |
 
 <sub>The two sizes ran on different machines: per record the laptop was about 2 to 2.6 times faster than
 the cloud machine. On one machine, time per million records rose by about a quarter from 2 to
@@ -70,7 +70,7 @@ the cloud machine. On one machine, time per million records rose by about a quar
   97.99 clustered F1 where Splink scores 78.88, and against a CDP's exact-identifier matching it
   finds 22 to 26 more points of the true matches.
 - **It keeps going.** Accuracy holds as the file grows - 97.99 at a million records, 96.89 at
-  ten million, on one machine. dedupe, about as accurate on 20,134 records (97.75), took 499
+  ten million, on one machine. [dedupe](https://github.com/dedupeio/dedupe), about as accurate on 20,134 records (97.75), took 499
   seconds and 8.5 GB there against custmatch's 5.4 seconds and 0.35 GB, so a million records was
   out of reach on the same 16 GB laptop.
 - **Modest memory.** A million records peak at 3.64 GB on a laptop (Splink: 5.96 GB); ten million
