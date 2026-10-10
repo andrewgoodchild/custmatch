@@ -1,4 +1,4 @@
-"""The customer-matching pipeline's stages, as measured in docs/report.md chapter 5.
+"""The customer-matching pipeline's stages, as measured in docs/report/05-customer-data.md.
 
 profile contacts -> block (hub suppression, junk never a key) -> features (contact agreement
 weighted by rarity, junk treated as missing) -> [a supervised matcher] -> connected components
@@ -393,7 +393,7 @@ def record_arrays(df):
 
 
 def rich_features(df, pairs, rec=None):
-    """Nine extra features for data where names and dates drift (docs/report.md and docs/guide.md: what Splink's
+    """Nine extra features for data where names and dates drift (docs/report/ and docs/guide.md: what Splink's
     comparison levels carry and the 13 standard features do not):
 
       rarity of an agreeing first / last name (agreeing on a rare name is strong evidence),

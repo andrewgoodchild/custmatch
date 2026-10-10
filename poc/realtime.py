@@ -1,4 +1,4 @@
-"""PoC: real-time matching against a saved custmatch run, and its gotchas (docs/report.md, "The service").
+"""PoC: real-time matching against a saved custmatch run, and its gotchas (docs/report/12-the-service.md, "The service").
 
 Setup: the sparse Australian demo (examples/demo), 10% of records held back as "new". A model is
 trained on the other 90% (`custmatch run`); the held-back records then arrive one at a time.

@@ -4,7 +4,7 @@
 households, flags junk and shared contact values, and writes one golden record per customer.
 This guide is how to use it: the ideas behind each step, then your files, labels, a run, and
 running it over time. How well it works, and the experiments behind every choice, are in
-[report.md](report.md).
+[report](report/README.md).
 
 ## How it works
 
@@ -107,7 +107,7 @@ land in a shared bucket.
 **The blocking ceiling.** A pair blocking never proposes can never be matched, whatever the
 model does. The best result possible with a set of keys - every true candidate pair accepted -
 is the ceiling, and on hard files it, not the model, is the limit. See "Blocking, and
-what Splink, dedupe and Zingg taught" in report.md and "Dense files: why historical_50k scores lower".
+what Splink, dedupe and Zingg taught" in [report/06-blocking-and-scale.md](report/06-blocking-and-scale.md) and "Dense files: why historical_50k scores lower".
 
 ### Comparing a pair: features
 
@@ -146,7 +146,7 @@ non-matches are required.
   batches up to about 1,000.
 - **No language model.** custmatch does not use a language model to label: we tried one on synthetic data to see what the
   hype was about, and dropped it - it added little over active learning with hand labels, and
-  sending customer records to a third party is a security risk (report.md, chapter 4).
+  sending customer records to a third party is a security risk (report/04-labels.md).
 
 Labels are the most important input: with few or wrong labels custmatch's precision becomes
 unreliable, and `summary.json` warns when the labels look weak.
@@ -163,7 +163,7 @@ more in training.
 
 Gradient boosting (hgb, CatBoost, LightGBM, XGBoost) and tabular foundation models (TabPFN,
 TabICL) were measured against it and did not earn their place; see "Which
-classifier" in report.md.
+classifier" in [report/03-which-matcher.md](report/03-which-matcher.md).
 
 **The match weight** (`"match_weight_feature": true`, optional) adds a classic
 **Fellegi-Sunter** score as one more feature. For each field it learns, without labels, two
@@ -172,7 +172,7 @@ random records do. Agreement adds log₂(m/u) to the score; an agreement on a ra
 (**term-frequency adjustment**). m is fitted by **expectation maximisation** (EM) over all the
 candidate pairs, so the weight carries what half a million unlabelled pairs say. Fields people
 change - address, phone, email, surname - count only when they agree. See "A match
-weight of custmatch's own" in report.md, under "Blocking, and what Splink, dedupe and Zingg taught".
+weight of custmatch's own" in [report/06-blocking-and-scale.md](report/06-blocking-and-scale.md), under "Blocking, and what Splink, dedupe and Zingg taught".
 
 ### From pairs to customers: the threshold and clustering
 
@@ -218,7 +218,7 @@ standardised address are one household; streets are matched fuzzily within one h
 typo in "Jacaranda" does not split a family), and address households are joined when their
 customers share a household-class contact and a surname. A customer with no address joins a
 household only through such a shared contact. See "Households, fake contacts and
-placeholders" in report.md.
+placeholders" in [report/05-customer-data.md](report/05-customer-data.md).
 
 ### Golden records and survivorship
 
@@ -304,7 +304,7 @@ uv pip install --python .venv/bin/python -e .
 ```
 
 One opt-in model needs an extra: `uv pip install --python .venv/bin/python -e ".[catboost]"`
-for `"matcher_model": "forest_catboost"` (report.md "Which classifier").
+for `"matcher_model": "forest_catboost"` (report/03-which-matcher.md "Which classifier").
 
 custmatch ships no third-party data. The first run downloads the US nickname list
 (carltonnorthern/nicknames, Apache 2.0; 78 KB, pinned and checksum-checked) into
@@ -384,10 +384,10 @@ little - mean of three label draws, random / active labels (`scripts/matcher_bak
 | historical_50k | `GB` | 86.29 / 87.28 | 86.77 / 86.45 |
 
 All within the spread between draws. Its value is on messy files - phones written several
-ways, mixed date orders, nicknames, placeholders - as in report.md "Sparse records".
+ways, mixed date orders, nicknames, placeholders - as in [report/05-customer-data.md](report/05-customer-data.md) "Sparse records".
 
 In more detail, for files where names are partial and an email or mobile carries the match (see
-report.md "Sparse records"), the country profile puts phones in one
+[report/05-customer-data.md](report/05-customer-data.md) "Sparse records"), the country profile puts phones in one
 international format (0412 345 678, +61 412 345 678 and 412345678 agree),
 reads dates day-first outside the US, cleans emails (Gmail dots and +tags; a big mail
 provider's name mistyped by one letter, gmial.com or hotmail.con - real domains such as ge.com
@@ -426,7 +426,7 @@ whose records the model judges to be one entity is compared anyway ("How it deci
   historical_50k from 82.1 to 87.0 clustered F1 and fake_1000 from 88.2 to 92.5, and cost at
   most 0.3 on the febrl sets. `"rich_features": false` turns them off.
 - `"match_weight_feature": true` (opt-in): a Fellegi-Sunter match weight, fitted without labels
-  on all the candidate pairs, as one more input for the forest (see report.md "A match weight of
+  on all the candidate pairs, as one more input for the forest (see [report/06-blocking-and-scale.md](report/06-blocking-and-scale.md) "A match weight of
   custmatch's own"). It helps most where labels are thin, but costs the web-sign-up
   scenario (a first name and an email only). It replaces the Splink feature, removed in 0.1.0.
 - `"matcher_model": "forest_catboost"` (opt-in; `pip install "custmatch[catboost]"`): the
@@ -436,14 +436,14 @@ whose records the model judges to be one entity is compared anyway ("How it deci
   files of up to 50,000 records) and a 100 MB dependency. The
   service's score breakdown (the waterfall) is for the forest alone, so it is not shown with this
   model; feature importances are. The server image includes it only when built with
-  `CUSTMATCH_EXTRAS=catboost` (server/README.md). See report.md "Which classifier".
+  `CUSTMATCH_EXTRAS=catboost` (server/README.md). See [report/03-which-matcher.md](report/03-which-matcher.md) "Which classifier".
 
 **Placeholder names and addresses.** `"placeholders": true` blanks values typed to get past a
 mandatory field - "john doe", "test test", "unknown", "123 main st", "1 test st", house number 0 -
 and any full name or address carried by many records that agree on nothing else. Only the
 flagged part is blanked ("maria unknown" keeps "maria"), and `placeholders.csv` lists every
 record touched. Phones in the reserved fictional range (xxx-555-0100 to 0199) are blanked with
-them. Off by default (see report.md "Households, fake contacts and placeholders").
+them. Off by default (see [report/05-customer-data.md](report/05-customer-data.md) "Households, fake contacts and placeholders").
 
 **Suspect records.** `suspect_records.csv` lists records that look entered in bad faith or by a
 bot, for a person to review; matching is not changed. Three reasons:
@@ -834,7 +834,7 @@ rooms do, both sides can hash with an agreed key exactly as `"hash_fields"` does
   their mobiles. An email on 8 or more records with mostly different mobiles - or a mobile with
   mostly different emails - and no shared surname or address is junk. This catches the fakes
   typed on sign-ups with no name, where names cannot disagree (the scenario of nameless
-  sign-ups all typing one made-up mobile, in report.md "Scenarios"). Only values no one can own are junk on sight
+  sign-ups all typing one made-up mobile, in [report/05-customer-data.md](report/05-customer-data.md) "Scenarios"). Only values no one can own are junk on sight
   (0000000000, the 555 area code, the regulators' fictional ranges, test@ addresses). Numbers
   that merely look made up - runs (0411 111111, ...2345678), repeated pairs and triples
   (0412 121212), 867-5309 - are also sold as "gold" numbers, so they need confirming: junk only

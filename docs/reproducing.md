@@ -198,12 +198,12 @@ NCVR (Leipzig benchmark, 5 × 1M records, CC BY 4.0): download
 `https://dbs.uni-leipzig.de/files/datasets/saeedi/5Party-ocp20.tar.gz` into `data/ncvr_leipzig/`,
 unpack it there, and run `scripts/ncvr_leipzig.py --people 20000,200000` (about 15 minutes; `--splink` adds Splink, which needs about 7 GB at 200,000 people). It holds
 real names: keep it in the gitignored `data/`. The raw North Carolina snapshots, linkable by NCID,
-remain the realistic version ([report.md](report.md) §13).
+remain the realistic version ([report](report/README.md) §13).
 
 `scripts/cdp_comparison.py` (about 40 minutes) compares Segment-style deterministic resolution with custmatch at high and low sign-up rates on the Australian file; `scripts/scenarios.py build` then `score` regenerates and scores the scenario file; `scripts/cookie_research.py` and `scripts/record_dates_research.py` measure cookie stitching and record dates.
 
 Surveyed but not run: pseudopeople, OpenSanctions Pairs (755k labelled pairs, CC BY-NC),
-WDC Products full benchmark, Machamp, ICE-ID. [report.md](report.md) §1 has the access details.
+WDC Products full benchmark, Machamp, ICE-ID. [report](report/README.md) §1 has the access details.
 
 ## Reproduction traps
 

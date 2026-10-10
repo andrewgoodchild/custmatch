@@ -3,7 +3,7 @@
 ## 0.1.0 (unreleased)
 
 First public release: the library, and **custmatch-server**, the self-hosted service
-(server/README.md; its measurements in docs/report.md, "The service"). The service keeps source records and their loads in
+(server/README.md; its measurements in docs/report/12-the-service.md, "The service"). The service keeps source records and their loads in
 one database (Postgres or SQLite), runs the batch on a schedule from an inbox folder with health
 checks and webhook alerts, matches and looks up records in real time over HTTP (24 ms median at
 a million records), and gives data stewards a dashboard: the review queue with score
@@ -22,7 +22,7 @@ key, runs record their threshold sweep, `"trusted_ids"` columns are kept by the 
 were silently ignored unless also extra fields), and evidence no longer calls two blank streets
 "same street".
 
-Removed, because measurement showed they did not earn their place (docs/report.md "Removed in
+Removed, because measurement showed they did not earn their place (docs/report/11-adopted-and-dropped.md "Removed in
 0.1.0"): the Ditto transformer stage (`--ditto`, `"ditto_model"`, the `ditto` extra), correlation
 clustering (`"clustering"`, `"cc_max_size"`, `"cc_missing"`), the ambiguity rule
 (`"ambiguous_margin"`, `"ambiguous_different_below"`), `"missing_as_unknown"`, and the Wikidata
@@ -98,7 +98,7 @@ rerun for the sparse Australian file after the Wikidata name list was removed (8
 
 The historical_50k benchmark config adds similarity blocking on the names within a birth place:
 exact keys left a perfect matcher at 93.3 clustered F1, similarity blocking lifts that to 96.8,
-and the forest gains about a point over three draws (docs/report.md "Dense files").
+and the forest gains about a point over three draws (docs/report/06-blocking-and-scale.md "Dense files").
 
 The threshold rule: thresholds the random labels cannot tell apart (within half a held-out
 match's worth of the best estimate) count as tied and the middle one is chosen, instead of the
@@ -149,7 +149,7 @@ with a value limit, excluded channels and staff cookies, and a first-name check 
 call-centre agents (+2.6 F1 on generated events, `scripts/cookie_research.py`).
 
 A scenario file (`examples/scenarios/`, `scripts/scenarios.py`): 24 hard cases with known
-answers, scored in docs/report.md "Scenarios". `"twin_guard"` keeps twins apart. Accented first
+answers, scored in docs/report/05-customer-data.md "Scenarios". `"twin_guard"` keeps twins apart. Accented first
 names now find their nickname roots. `add`'s config may set decision and output options
 (`max_cluster`, `ambiguous_margin`, survivorship, ...) and is refused if it changes a setting
 the trained model depends on. Test coverage 88% to 95%.
@@ -201,7 +201,7 @@ Fixes from a review of the code, research claims, release readiness and tests:
   gaps no longer crash. Australian unit addresses (3/12, Unit 4, U4) are split.
 - Clear errors instead of crashes: no candidate pairs, one label class in an active batch or a
   fold, missing files.
-- Docs: claims reworded where the evidence was weaker than stated (see `docs/report.md`), a
+- Docs: claims reworded where the evidence was weaker than stated (see `docs/report/`), a
   bundled demo, CI, CONTRIBUTING and SECURITY.
 
 ## 0.1.0

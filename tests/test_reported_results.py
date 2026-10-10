@@ -12,11 +12,12 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "results"
 DOCS = ROOT / "docs"
-REPORT = (DOCS / "report.md").read_text()
+# the report: an introduction and one file per chapter, read together in order
+REPORT = "\n".join(p.read_text() for p in sorted((DOCS / "report").glob("*.md"), key=lambda p: (p.name != "README.md", p.name)))
 # the research summary: once README.md, now the short README, the report's opening and reproducing.md
-README = "\n".join((p).read_text() for p in (ROOT / "README.md", DOCS / "report.md", DOCS / "reproducing.md"))
+README = "\n".join([(ROOT / "README.md").read_text(), REPORT, (DOCS / "reproducing.md").read_text()])
 # the guide and the report: the measurements behind the guide's options moved into the report
-GUIDE = "\n".join((DOCS / n).read_text() for n in ("guide.md", "report.md"))
+GUIDE = "\n".join([(DOCS / "guide.md").read_text(), REPORT])
 
 
 def load(name):
@@ -34,7 +35,7 @@ def quoted(value, decimals=2):
 
 def test_report_sections_are_numbered_without_gaps():
     import re
-    nums = [int(m) for m in re.findall(r"^## (\d+)\.", REPORT, re.M)]
+    nums = [int(m) for m in re.findall(r"^# (\d+)\.", REPORT, re.M)]
     assert nums == list(range(1, len(nums) + 1)), f"section numbering broken: {nums}"
 
 
@@ -42,15 +43,15 @@ def test_every_report_section_reference_exists():
     """Catches 'written up as section N' when section N was never written."""
     import re
     referenced = {int(m) for m in re.findall(r"(?:[Ss]ection|[Cc]hapter) (\d+)", REPORT)}
-    present = {int(m) for m in re.findall(r"^## (\d+)\.", REPORT, re.M)}
-    assert referenced <= present, f"docs/report.md refers to missing sections {referenced - present}"
+    present = {int(m) for m in re.findall(r"^# (\d+)\.", REPORT, re.M)}
+    assert referenced <= present, f"docs/report/ refers to missing chapters {referenced - present}"
 
 
 def test_no_unfilled_placeholders():
     """An HTML comment marker is invisible when rendered, so a section left as
     '<!--WARMUP-->' reads as finished while the claims pointing at it have no support."""
     import re
-    for name, text in (("docs/report.md", REPORT), ("README.md + docs", README), ("docs/guide.md", GUIDE)):
+    for name, text in (("docs/report/", REPORT), ("README.md + docs", README), ("docs/guide.md", GUIDE)):
         left = re.findall(r"<!--\s*[A-Z_]+\s*-->|\bTODO\b|\bTBD\b", text)
         assert not left, f"{name} still has placeholders: {left}"
 
@@ -426,7 +427,7 @@ def test_placeholder_claims():
 
 
 def test_sparse_australian_claims():
-    """docs/report.md "Sparse records": every figure comes from au_validation.json."""
+    """docs/report/ "Sparse records": every figure comes from au_validation.json."""
     flat = " ".join(GUIDE.replace("**", "").split())
     r = load("au_validation.json")
     for name in ("baseline", "baseline_active", "country_au", "country_au_active"):
@@ -448,7 +449,7 @@ def test_sparse_australian_claims():
 
 
 def test_classifier_bakeoff_claims():
-    """docs/report.md "Which classifier": the review table and its conclusions come from
+    """docs/report/ "Which classifier": the review table and its conclusions come from
     model_review.json; the removals it justified must hold."""
     import numpy as np
     flat = _flat(GUIDE)
@@ -474,7 +475,7 @@ def test_classifier_bakeoff_claims():
 
 
 def test_forest_catboost_claims():
-    """docs/report.md "Which classifier": the forest + CatBoost table and its summary come from
+    """docs/report/ "Which classifier": the forest + CatBoost table and its summary come from
     ensemble.json; the opt-in model must still gain on average and lose nowhere by much."""
     import numpy as np
     flat = _flat(GUIDE)
@@ -669,7 +670,7 @@ def test_record_dates_claims():
     assert _near(GUIDE, f"{min(gains):.1f} to {max(gains):.1f} points", "all six runs")
 
 def test_scenario_claims():
-    """docs/report.md "Scenarios": the scorecard rows and conclusions come from scenarios.json."""
+    """docs/report/ "Scenarios": the scorecard rows and conclusions come from scenarios.json."""
     r = load("scenarios.json")
     flat = _flat(GUIDE)
     V = ("default", "twin_guard", "active", "twin_guard_active")
@@ -697,7 +698,7 @@ def test_cookie_claims():
 
 
 def test_ncvr_claims():
-    """docs/report.md "A public benchmark": the table rows come from ncvr_leipzig.json."""
+    """docs/report/ "A public benchmark": the table rows come from ncvr_leipzig.json."""
     import numpy as np
     r = load("ncvr_leipzig.json")
     flat = _flat(GUIDE)
@@ -711,7 +712,7 @@ def test_ncvr_claims():
 
 
 def test_cdp_comparison_claims():
-    """docs/report.md "Deterministic CDP matching vs custmatch": rows come from cdp_comparison.json."""
+    """docs/report/ "Deterministic CDP matching vs custmatch": rows come from cdp_comparison.json."""
     import numpy as np
     r = load("cdp_comparison.json")
     flat = _flat(GUIDE)
@@ -743,7 +744,7 @@ def test_ncvr_splink_and_anonlink_claims():
 
 
 def test_cdp_reassessment_claims():
-    """docs/report.md "Reassessed for marketing": every table row, and the comparisons in the text,
+    """docs/report/ "Reassessed for marketing": every table row, and the comparisons in the text,
     from cdp_reassess.json (three generated populations, one label draw each)."""
     import numpy as np
     r = load("cdp_reassess.json")
@@ -772,7 +773,7 @@ def test_cdp_reassessment_claims():
 
 
 def test_separation_claims():
-    """docs/report.md "Couples who separate": every table row comes from separation.json."""
+    """docs/report/ "Couples who separate": every table row comes from separation.json."""
     import numpy as np
     r = load("separation.json")
     flat = _flat(GUIDE).replace("`", "")
@@ -800,7 +801,7 @@ def test_threshold_rule_claims():
 
 
 def test_dense_file_claims():
-    """docs/report.md "Dense files": the historical_50k blocking ceilings, the three-draw rerun with
+    """docs/report/ "Dense files": the historical_50k blocking ceilings, the three-draw rerun with
     similarity blocking, and the learning curve."""
     import numpy as np
     flat = _flat(GUIDE)
@@ -827,7 +828,7 @@ def test_dense_file_claims():
 
 
 def test_match_weight_claims():
-    """docs/report.md "A match weight of custmatch's own": the comparison table, the gains, and the
+    """docs/report/ "A match weight of custmatch's own": the comparison table, the gains, and the
     scenario cost that keeps it opt-in."""
     import numpy as np
     flat = _flat(GUIDE)
@@ -858,7 +859,7 @@ def test_match_weight_claims():
 
 
 def test_large_scale_claims():
-    """docs/report.md "Larger files" and README: 2, 5 and 10 million records, before and after the
+    """docs/report/ "Larger files" and README: 2, 5 and 10 million records, before and after the
     memory redesign, from scale_large.json."""
     r = load("scale_large.json")
     flat, readme = _flat(GUIDE), _flat(README)
@@ -877,19 +878,23 @@ def test_large_scale_claims():
 
 
 def test_guide_points_at_real_sections():
-    """The guide sends readers to sections by name - "X" below, or "X" in report.md - and each must
-    exist, as a heading or a bold-led paragraph."""
+    """The guide sends readers to sections by name - "X" below, or "X" in a report chapter - and each
+    must exist in the file named, as a heading or a bold-led paragraph."""
     import re
-    guide = " ".join((DOCS / "guide.md").read_text().split())
-    report = (DOCS / "report.md").read_text()
+    raw = (DOCS / "guide.md").read_text()
+    guide = " ".join(raw.split())
     for name in re.findall(r'"([^"]{4,80})" below', guide):
-        assert re.search(rf"^#+ {re.escape(name)}", (DOCS / "guide.md").read_text(), re.M) or f"**{name}**" in guide, name
-    for name in re.findall(r'"([^"]{4,80})" in report\.md', guide) + re.findall(r'report\.md "([^"]{4,80})"', guide):
-        assert re.search(rf"^#+ {re.escape(name)}", report, re.M) or f"**{name}" in report, name
+        assert re.search(rf"^#+ {re.escape(name)}", raw, re.M) or f"**{name}**" in guide, name
+    pointers = re.findall(r'"([^"]{4,80})" in \[report/([\w-]+\.md)\]', guide)
+    pointers += [(t, f) for f, t in re.findall(r'report/([\w-]+\.md)\)? "([^"]{4,80})"', guide)]
+    assert pointers, "the guide no longer points into the report"
+    for name, f in pointers:
+        chapter = (DOCS / "report" / f).read_text()
+        assert re.search(rf"^#+ {re.escape(name)}", chapter, re.M) or f"**{name}" in " ".join(chapter.split()), (name, f)
 
 
 def test_full_ncvr_claims():
-    """docs/report.md "Larger files": the full 5-million-record NCVR run, from scale_large.json."""
+    """docs/report/ "Larger files": the full 5-million-record NCVR run, from scale_large.json."""
     r = load("scale_large.json")["ncvr_all"]["result"]
     flat = _flat(GUIDE)
     assert f"{r['records']:,} records of {r['people']:,} people" in flat
@@ -898,7 +903,7 @@ def test_full_ncvr_claims():
 
 
 def test_full_ncvr_reruns_claims():
-    """docs/report.md "Larger files": the full NCVR reruns after the memory redesign."""
+    """docs/report/ "Larger files": the full NCVR reruns after the memory redesign."""
     r = load("scale_large.json")
     flat = _flat(GUIDE)
     peak = lambda x: max(v["peak_memory_gb_so_far"] for v in x["progress"].values())  # noqa: E731
@@ -945,7 +950,7 @@ def test_tier2_speedups_match_the_results():
 
 
 def test_head_to_head_and_home_data_claims():
-    """docs/report.md "Compared with other open-source tools" and the README rows: custmatch,
+    """docs/report/ "Compared with other open-source tools" and the README rows: custmatch,
     Splink 5 and dedupe from head_to_head.json and home_data_benchmark.json."""
     import numpy as np
     flat, readme = _flat(GUIDE), _flat(README)
@@ -1004,7 +1009,7 @@ def test_large_block_check_and_contact_junk_claims():
 
 
 def test_patterned_number_claims():
-    """docs/report.md "Scenarios": a bought gold number failed every draw while patterns were junk
+    """docs/report/ "Scenarios": a bought gold number failed every draw while patterns were junk
     on sight, and passes every draw now."""
     s = load("scenarios.json")
     assert s["default_before_patterned_numbers"]["scenarios"]["gold_number"]["passed_pct"] == 0
@@ -1030,7 +1035,7 @@ def test_suspect_record_claims():
 
 
 def test_realtime_coherence_claims():
-    """docs/report.md "The service": the real-time coherence check and the merge policies, from
+    """docs/report/ "The service": the real-time coherence check and the merge policies, from
     server_replay.json (five seeds)."""
     r = load("server_replay.json")
     on, off = r["mean_strong_coherence_0.5"], r["mean_strong_coherence_0"]
@@ -1081,7 +1086,7 @@ def test_readme_headline_tiles():
 
 
 def test_steward_learning_claims():
-    """docs/report.md "The service" and CHANGELOG.md: decisions that train the next run, from server_learning.json."""
+    """docs/report/ "The service" and CHANGELOG.md: decisions that train the next run, from server_learning.json."""
     r = load("server_learning.json")
     learn, only = r["mean_f1_by_round_learn"], r["mean_f1_by_round_override_only"]
     assert learn[-1] > only[-1] > learn[0], "decisions no longer teach the model more than overrides alone"

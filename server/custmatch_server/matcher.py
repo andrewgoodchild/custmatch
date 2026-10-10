@@ -1,4 +1,4 @@
-"""Real-time matching against the current run (server/README.md, "How it works"; measured in docs/report.md, "The service").
+"""Real-time matching against the current run (server/README.md, "How it works"; measured in docs/report/12-the-service.md, "The service").
 
 One writer per database: a process may add records only while it holds the lease; lookups need no
 lease. The matcher starts from the current run's saved state (records, model, threshold), replays

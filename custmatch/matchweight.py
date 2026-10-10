@@ -29,7 +29,7 @@ EM_ROUNDS = 25
 # floor on every fitted m: a field disagreement costs at most log2(M_FLOOR / u) - about 5.6 bits.
 # Without it EM learned from files where nobody moves that a true match "never" disagrees on
 # address or phone (m ~ 0.0005, -11 to -20 bits), and a customer who moved, married or changed
-# phone was outvoted by one field (docs/report.md "Scenarios: a scorecard of hard cases").
+# phone was outvoted by one field (docs/report/05-customer-data.md "Scenarios: a scorecard of hard cases").
 M_FLOOR = 0.02
 # Fields a person legitimately changes - they move, change phone or email, marry - count only
 # when they agree: a different address is no evidence of a different person (Fellegi-Sunter

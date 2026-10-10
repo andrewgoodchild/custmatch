@@ -87,7 +87,7 @@ matched a billion records that way. custmatch runs on one machine - about 3.4 GB
 records, so tens of millions, not hundreds. On clean records with names and places only, the tools
 are close.
 
-The [report](https://github.com/andrewgoodchild/custmatch/blob/main/docs/report.md) has the full
+The [report](https://github.com/andrewgoodchild/custmatch/tree/main/docs/report) has the full
 comparison - against Splink, dedupe and a CDP's exact matching, on these files and on each tool's
 own datasets - with every caveat: the synthetic and Australian files were generated for this
 project, so their errors are ones the tool was designed around, and it needs good labels. The
@@ -156,7 +156,7 @@ The right chart counts the pairs at each score. A confident model puts most pair
 to the review queue.*
 
 [server/README.md](https://github.com/andrewgoodchild/custmatch/blob/main/server/README.md) is the operator guide;
-the report's chapter on the service ([docs/report.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/report.md)) what it was measured at.
+[the report's chapter on the service](https://github.com/andrewgoodchild/custmatch/blob/main/docs/report/12-the-service.md) what it was measured at.
 
 ## Features
 
@@ -217,7 +217,7 @@ the report's chapter on the service ([docs/report.md](https://github.com/andrewg
 | | |
 | --- | --- |
 | [docs/guide.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/guide.md) | Using custmatch: how it works, step by step; your config, labels and a run; running it over time; every option; a glossary |
-| [docs/report.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/report.md) | The research: what was found, then one chapter per question - whole customers not pairs, which matcher, labels, fake contacts and households, blocking and scale, golden records, CDPs, other tools - and reproductions of published work |
+| [docs/report/](https://github.com/andrewgoodchild/custmatch/tree/main/docs/report) | The research: what was found, then one chapter per question - whole customers not pairs, which matcher, labels, fake contacts and households, blocking and scale, golden records, CDPs, other tools - and reproductions of published work |
 | [docs/reproducing.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/reproducing.md) | Rebuilding the datasets, rerunning every experiment, the test suite, and reproduction traps |
 | [server/README.md](https://github.com/andrewgoodchild/custmatch/blob/main/server/README.md) | Running custmatch-server: start it, load data, keys, schedules, the dashboard, monitoring, backup, upgrades |
 

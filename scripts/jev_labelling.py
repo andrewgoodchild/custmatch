@@ -1,4 +1,4 @@
-"""LLM labelling, as researched in docs/report.md chapter 4 - not part of custmatch.
+"""LLM labelling, as researched in docs/report/04-labels.md - not part of custmatch.
 
 custmatch once had a `label` command: TypeSafe's Jev decision model, called through OpenRouter,
 labelled candidate pairs after passing a check on pairs a person had labelled. It was tried on
@@ -141,7 +141,7 @@ def label(config_path, n, check_path, out_path, min_accuracy=98.0, max_cost=1.0,
         raise GateFailed(
             f"Jev labelled {gate['accuracy']}% of your {len(hy)} check pairs correctly "
             f"(precision {gate['precision']}, recall {gate['recall']}); below {min_accuracy}% a "
-            "forest trained on its labels degrades badly (docs/report.md chapter 4: 91% cost 10.6 "
+            "forest trained on its labels degrades badly (docs/report/04-labels.md: 91% cost 10.6 "
             f"clustered F1). Hand-label instead: custmatch sample. Gate: {json.dumps(gate)}")
 
     gate["warnings"] = []

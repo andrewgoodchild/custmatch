@@ -1,4 +1,4 @@
-"""Paired bootstrap for the Jev variant comparisons quoted in docs/report.md chapter 10.
+"""Paired bootstrap for the Jev variant comparisons quoted in docs/report/10-reproductions.md.
 
 Resamples the same test pairs 2,000 times and reports the change against the baseline call (F1 at
 the 0.5 cut-off, and AUC) with a 95% percentile interval. Reads the per-pair answers in

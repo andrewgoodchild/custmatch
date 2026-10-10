@@ -1,4 +1,4 @@
-"""Golden-record survivorship, as measured in docs/report.md chapter 7.
+"""Golden-record survivorship, as measured in docs/report/07-golden-records.md.
 
 For each cluster and field, pick the surviving value. On a two-source file the modal rules
 (`most_common`, `most_complete`) win on names; `first_seen` / `source_priority` depend on source

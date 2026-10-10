@@ -254,7 +254,7 @@ def twin_pairs(df, pairs, hashed=False):
     birth, and first names that are both written out (3+ letters), clearly different (Jaro-Winkler
     below 0.8) and not nicknames of each other (their nickname roots do not meet). Everything
     else a twin shares - address, phone, family email - says "same person", and a model trained
-    on ordinary labels, where twins are rare, links them (docs/report.md "Scenarios")."""
+    on ordinary labels, where twins are rare, links them (docs/report/05-customer-data.md "Scenarios")."""
     from rapidfuzz.distance import JaroWinkler
     from rapidfuzz.process import cpdist
     if not len(pairs) or hashed:

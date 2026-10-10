@@ -1,4 +1,4 @@
-"""Metric correctness. Every number in docs/report.md comes out of these functions."""
+"""Metric correctness. Every number in docs/report/ comes out of these functions."""
 import sys
 from pathlib import Path
 

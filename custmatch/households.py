@@ -1,4 +1,4 @@
-"""Households and shared-contact classes, after identity clustering (docs/report.md "Households").
+"""Households and shared-contact classes, after identity clustering (docs/report/05-customer-data.md "Households").
 
 Two changes from the research (scripts/household_research.py, synthetic file, predicted
 customers):

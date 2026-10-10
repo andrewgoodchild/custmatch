@@ -7,7 +7,7 @@ default and the one every result in the docs used unless it says otherwise.
                     three draws each, never more than 0.03 behind on a dataset's mean; +1.3 on the
                     dense historical_50k and +1.8 on a sparse file with random labels; about 30%
                     longer runs on files of up to 50,000 records (scripts/modal_models.py,
-                    results/ensemble.json; docs/report.md "Which classifier")
+                    results/ensemble.json; docs/report/03-which-matcher.md "Which classifier")
 
 hgb (histogram gradient boosting), CatBoost, TabPFN and "auto" (pick the best cross-fitted
 model) were removed in 0.1.0: on six datasets, three label draws, none beat the forest by enough
