@@ -7,7 +7,7 @@
 Find the records that are the same customer - across your CRM, billing and web sign-ups -
 group them into households, and write one golden record per customer.
 
-![One customer in the steward dashboard: the golden record, and the links between five records from three sources](https://raw.githubusercontent.com/andrewgoodchild/custmatch/main/docs/images/dashboard-customer.png)
+![One customer in the steward dashboard: the golden record, and the links between five records from three sources](docs/images/dashboard-customer.png)
 
 ## Why
 
@@ -107,9 +107,9 @@ your data - one Docker image, one database (Postgres, or SQLite for a trial):
 docker compose -f server/docker-compose.yml up -d --build db api   # then see server/README.md
 ```
 
-![The review queue: two records side by side, and why the model scored them 60%](https://raw.githubusercontent.com/andrewgoodchild/custmatch/main/docs/images/dashboard-review.png)
+![The review queue: two records side by side, and why the model scored them 60%](docs/images/dashboard-review.png)
 
-![The model's accuracy against the threshold, and how its scores are spread](https://raw.githubusercontent.com/andrewgoodchild/custmatch/main/docs/images/dashboard-model.png)
+![The model's accuracy against the threshold, and how its scores are spread](docs/images/dashboard-model.png)
 
 [server/README.md](https://github.com/andrewgoodchild/custmatch/blob/main/server/README.md) is the operator guide;
 [docs/design/service.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/design/service.md) the design and its measurements.
