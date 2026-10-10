@@ -98,13 +98,16 @@ set on match weight (the best was about 20, probability 0.999999).
 
 | Tool | Licence | Matching | Threshold tuned on | Labels | Scale |
 | --- | --- | --- | --- | --- | --- |
-| custmatch | Apache 2.0 | forest with rich features, optional Splink score and Ditto, gated LLM labelling | clustered result | active learning, or LLM behind a check | one machine, 1M records in under 2 min |
+| custmatch | Apache 2.0 | forest with rich features; optional match-weight feature and forest + CatBoost ensemble | clustered result | random or active-learning batches | one machine, 1M records in under 2 min |
 | [Splink](https://github.com/moj-analytical-services/splink) | MIT | Fellegi-Sunter (unsupervised) | pairs | none | DuckDB, Spark |
 | [Zingg](https://github.com/zinggAI/zingg) | AGPL-3.0 + paid tiers | supervised | not documented | active learning | Spark, Snowflake |
 | [dedupe](https://github.com/dedupeio/dedupe) | MIT | logistic regression | user-set | active learning | one machine |
 | [recordlinkage](https://github.com/J535D165/recordlinkage) | BSD-3 | EM or supervised | not found | optional | small to medium |
 | [pyJedAI](https://github.com/AI-team-UoA/pyJedAI) | Apache-2.0 | unsupervised or supervised, embeddings | not found | optional | one machine |
 | [fastLink](https://github.com/kosukeimai/fastLink) (R) | GPL-3 | Fellegi-Sunter | not found | none | one machine |
+
+dedupe here is the open-source library (3.0.3, released August 2024; its repository was last
+pushed in July 2025). Dedupe.io, the hosted service built on it, shut down on 31 January 2023.
 
 **On Splink's own datasets, with Splink's own settings** (`scripts/splink_datasets_benchmark.py`).
 Splink runs its official v4.0.17 example notebooks verbatim; custmatch gets the same fields and
