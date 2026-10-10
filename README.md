@@ -9,11 +9,11 @@ group them into households, and write one golden record per customer.
 
 ![One customer in the steward dashboard: the golden record, and the links between four records from three sources](docs/images/dashboard-customer.png)
 
-*One customer, James Johnston, found in four records from a web sign-up, the app and a store.
-The golden record at the top takes the best value of each field; "2 value(s)" marks where his
+*One customer, John Citizen, found in four records from a web sign-up, the app and a store.
+The golden record at the top takes the best value of each field; "2 value(s)" marks where the
 records disagree, and a steward can pin the right one. Below it, each line is a link the model
 made between two records, green for a score of 0.9 or more, with the evidence in the table:
-"jim" in the app joined through the same email and phone. The dashed line is a* bridge *- the
+"jack" in the app joined through the same email and phone. The dashed line is a* bridge *- the
 only link holding app:a003772 to the rest - so it is the one to check if the customer ever
 looks wrong.*
 
@@ -133,10 +133,10 @@ your data - one Docker image, one database (Postgres, or SQLite for a trial):
 docker compose -f server/docker-compose.yml up -d --build db api   # then see server/README.md
 ```
 
-![The review queue: two records side by side, and why the model scored them 60%](docs/images/dashboard-review.png)
+![The review queue: two records side by side, and why the model scored them 53%](docs/images/dashboard-review.png)
 
 *The review queue shows the pairs the model was least sure of, closest calls first. Both records
-here say Jeffery, but the web sign-up has only an email and a postcode, the app record a
+here say Jane, but the web sign-up has only an email and a postcode, the app record a
 surname, a birth date and a mobile, and they share nothing else. The chart explains the 53%:
 from the base rate, the agreeing first name pushes the score up, and the missing surname and
 unshared contacts pull it back below the threshold (the yellow line), where the model kept them
