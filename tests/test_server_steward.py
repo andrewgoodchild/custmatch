@@ -1,4 +1,4 @@
-"""The steward's tools (docs/design/service.md, "Steward dashboard"): previews, splitting a record
+"""The steward's tools (server/README.md, "The dashboard"): previews, splitting a record
 out, merging customers, revoking decisions, four-eyes approval, pinned golden values with
 lineage, review claims and filters, comparing any two records, activity and audit. Each is
 checked now and, where it matters, after the next batch run. SQLite by default;

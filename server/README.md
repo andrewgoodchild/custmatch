@@ -3,8 +3,9 @@
 custmatch-server runs custmatch as a service next to your data: it keeps your customer records
 and their loads in one database, matches them in batch on a schedule, answers "who is this?" in
 real time, and gives data stewards a dashboard to review and correct matches. One image, one
-database (Postgres in production, SQLite for a trial). The design and its measurements are in
-[docs/design/service.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/design/service.md).
+database (Postgres in production, SQLite for a trial). How it works is below; what it was
+measured at is in the report's chapter on the service
+([docs/report.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/report.md), "The service").
 
 | Process | Command | What it does |
 | --- | --- | --- |
@@ -15,6 +16,54 @@ database (Postgres in production, SQLite for a trial). The design and its measur
 All processes share the database (`CUSTMATCH_DB_URL`) and a data directory for run files
 (`CUSTMATCH_DATA_DIR`). Run one API process and one scheduler; the API scales to more copies for
 lookups, but only one holds the write lease for real-time matching at a time.
+
+## How it works
+
+```
+                 ┌─────────────────────────── custmatch-server ──────────────────────────┐
+  files ──► inbox│ scheduler ── load ──────────────┐                                     │
+                 │     │                           ▼                                     │
+                 │     └─ batch run ──publish──► ┌──────────── the database ───────────┐ │
+                 │       (the custmatch          │ source records and every version,   │ │
+                 │        library)               │ loads, runs (which one is current), │ │
+  your apps ────►│ API: lookups, POST /match ◄──►│ customers, links, golden records,   │ │
+                 │   matcher: one writer,        │ history, steward decisions,         │ │
+                 │   index in memory             │ audit log, API keys                 │ │
+  stewards ─────►│ dashboard ◄──────────────────►└─────────────────────────────────────┘ │
+                 └───────────────────────────────────────────────────────────────────────┘
+```
+
+- **One database holds everything shared:** the source records and their loads, the runs and
+  which one is current, the results, stewards' decisions and the matcher's lock. Postgres for
+  production (many readers and writers, advisory locks, managed everywhere); SQLite on a
+  persistent disk for a trial or one small team. The code targets both, so moving from trial to
+  production is configuration.
+- **Loads keep history.** A load is full (records missing from it are marked deleted, not
+  removed) or incremental. The current version of every record is kept, and every earlier
+  version, so "what did this record look like at load N" has an answer. Only the mapped fields
+  are stored.
+- **The batch run is the truth.** It is `custmatch run` over every live record - loaded from
+  files or arrived through the API - with labels and stewards' decisions read from the database,
+  and customer IDs carried over from the current run. It publishes in **one transaction**:
+  readers see the old run or the new one, never a mix. The current run and one before it are kept.
+- **Real-time matching is provisional.** `POST /match` scores a record against the current run's
+  model in memory - a compact index of hashed blocking keys, built from the batch blocker's own
+  key definition - and joins it to the customer it fits: it must match at least half of that
+  customer's records, not just one. It merges a second customer only on a link of 0.9 or more.
+  Exactly one process writes (a lease); lookups keep working without it. Stewards' decisions,
+  trusted IDs, the twin guard and duplicate-free sources apply at once; the next batch run
+  reconciles everything, and changes reach users as merges and splits in the history.
+- **The tables** (`custmatch_server/schema.py`, created by versioned migrations):
+
+| Table | Holds |
+| --- | --- |
+| `loads` | Every load: source, origin (a file or `api:<day>`), full or incremental, and what it inserted, updated, deleted and left unchanged |
+| `source_records`, `source_record_versions` | The current version of every record, with a content hash and `deleted_at`; and every earlier version |
+| `runs`, `current_run` | The catalog of runs, and the one readers see |
+| `customers`, `record_customer`, `links`, `customer_events` | Per run: golden records, which customer each record is in, the accepted links with evidence, and merges and splits (partitioned by run on Postgres) |
+| `realtime_records`, `realtime_merges`, `realtime_moves` | The API's matching decisions, replayed when the matcher restarts, until a batch run reconciles them |
+| `overrides`, `steward_log`, `golden_pins`, `review_claims` | Stewards' decisions and their approval, the audit log (with each action's note), pinned golden values, and review pairs held by the steward working on them |
+| `api_keys`, `leases` | Hashed API keys with roles, and the matcher's write lease |
 
 ## Start it
 

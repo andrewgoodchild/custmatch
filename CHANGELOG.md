@@ -3,7 +3,7 @@
 ## 0.1.0 (unreleased)
 
 First public release: the library, and **custmatch-server**, the self-hosted service
-(server/README.md, docs/design/service.md). The service keeps source records and their loads in
+(server/README.md; its measurements in docs/report.md, "The service"). The service keeps source records and their loads in
 one database (Postgres or SQLite), runs the batch on a schedule from an inbox folder with health
 checks and webhook alerts, matches and looks up records in real time over HTTP (24 ms median at
 a million records), and gives data stewards a dashboard: the review queue with score

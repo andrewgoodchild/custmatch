@@ -1030,11 +1030,11 @@ def test_suspect_record_claims():
 
 
 def test_realtime_coherence_claims():
-    """docs/design/service.md: the real-time coherence check and the merge policies, from
+    """docs/report.md "The service": the real-time coherence check and the merge policies, from
     server_replay.json (five seeds)."""
     r = load("server_replay.json")
     on, off = r["mean_strong_coherence_0.5"], r["mean_strong_coherence_0"]
-    design = _flat((DOCS / "design/service.md").read_text())
+    design = _flat(REPORT)
     assert (f"real-time precision went from {off['realtime_precision']:.2f} to {on['realtime_precision']:.2f} "
             f"for recall {off['realtime_recall']:.2f} to {on['realtime_recall']:.2f}, F1 "
             f"{off['realtime_f1_vs_truth']:.2f} to {on['realtime_f1_vs_truth']:.2f}") in design
@@ -1043,8 +1043,7 @@ def test_realtime_coherence_claims():
                            if x["merge"] == "strong" and x["coherence"] == c and x["seed"] == s)
     better = sum(f1(0.5, s) > f1(0, s) for s in seeds)
     assert better >= 4 and on["realtime_f1_vs_truth"] > off["realtime_f1_vs_truth"], "the check no longer helps"
-    assert f"better on {['no', 'one', 'two', 'three', 'four', 'all'][better]} of\n   five seeds" in (DOCS / "design/service.md").read_text() \
-        or f"better on {['no', 'one', 'two', 'three', 'four', 'all'][better]} of five seeds" in design
+    assert f"better on {['no', 'one', 'two', 'three', 'four', 'all'][better]} of five seeds" in design
     assert f"the batch run {on['batch_f1_vs_truth']:.2f}" in design
     assert f"gave {r['mean_always_coherence_0.5']['realtime_f1_vs_truth']:.2f}" in design
     assert f"never merging {r['mean_never_coherence_0.5']['realtime_f1_vs_truth']:.2f}" in design
@@ -1082,13 +1081,13 @@ def test_readme_headline_tiles():
 
 
 def test_steward_learning_claims():
-    """docs/design/service.md and CHANGELOG.md: decisions that train the next run, from server_learning.json."""
+    """docs/report.md "The service" and CHANGELOG.md: decisions that train the next run, from server_learning.json."""
     r = load("server_learning.json")
     learn, only = r["mean_f1_by_round_learn"], r["mean_f1_by_round_override_only"]
     assert learn[-1] > only[-1] > learn[0], "decisions no longer teach the model more than overrides alone"
     said = f"{learn[0]:.1f} -> {learn[-1]:.1f} clustered F1 over"
-    assert said in _flat((DOCS / "design/service.md").read_text()) and said in _flat((ROOT / "CHANGELOG.md").read_text())
-    assert f"against {only[-1]:.1f} when they only override their own pairs" in _flat((DOCS / "design/service.md").read_text())
+    assert said in _flat(REPORT) and said in _flat((ROOT / "CHANGELOG.md").read_text())
+    assert f"against {only[-1]:.1f} when they only override their own pairs" in _flat(REPORT)
 
 
 def test_readme_memory_claims():

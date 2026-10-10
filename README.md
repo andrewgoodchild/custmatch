@@ -82,8 +82,10 @@ the cloud machine. On one machine, time per million records rose by about a quar
   longer.
 
 **Where others win.** Splink needs no labels and is faster once its large blocks are skipped
-(21.6 seconds at a million records); on clean records with names and places only, the tools are
-close.
+(21.6 seconds at a million records), and it can run on Spark across a cluster: its developers
+matched a billion records that way. custmatch runs on one machine - about 3.4 GB per million
+records, so tens of millions, not hundreds. On clean records with names and places only, the tools
+are close.
 
 The [report](https://github.com/andrewgoodchild/custmatch/blob/main/docs/report.md) has the full
 comparison - against Splink, dedupe and a CDP's exact matching, on these files and on each tool's
@@ -154,7 +156,7 @@ The right chart counts the pairs at each score. A confident model puts most pair
 to the review queue.*
 
 [server/README.md](https://github.com/andrewgoodchild/custmatch/blob/main/server/README.md) is the operator guide;
-[docs/design/service.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/design/service.md) the design and its measurements.
+the report's chapter on the service ([docs/report.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/report.md)) what it was measured at.
 
 ## Features
 
@@ -218,7 +220,6 @@ to the review queue.*
 | [docs/report.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/report.md) | The research: what was found, then one chapter per question - whole customers not pairs, which matcher, labels, fake contacts and households, blocking and scale, golden records, CDPs, other tools - and reproductions of published work |
 | [docs/reproducing.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/reproducing.md) | Rebuilding the datasets, rerunning every experiment, the test suite, and reproduction traps |
 | [server/README.md](https://github.com/andrewgoodchild/custmatch/blob/main/server/README.md) | Running custmatch-server: start it, load data, keys, schedules, the dashboard, monitoring, backup, upgrades |
-| [docs/design/service.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/design/service.md) | The service's design: one database, real-time matching, the schema, the steward tools, and what each was measured at |
 
 ## Tests
 

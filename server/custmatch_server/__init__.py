@@ -1,4 +1,4 @@
-"""custmatch as a self-hosted service - one image, one database (docs/design/service.md).
+"""custmatch as a self-hosted service - one image, one database (server/README.md).
 
   db       the schema and the publish transaction (SQLite or Postgres through SQLAlchemy)
   worker   a batch run: custmatch run, then publish to the database

@@ -1,4 +1,4 @@
-"""PoC: storage and concurrency gotchas for a custmatch service (docs/design/service.md).
+"""PoC: storage and concurrency gotchas for a custmatch service (docs/report.md, "The service").
 
   1. DuckDB database file: can a second process open it while one writes?
   2. Parquet runs on object storage: does a reader see a half-published run, (a) reading a run's
