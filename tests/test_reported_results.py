@@ -1048,3 +1048,29 @@ def test_realtime_coherence_claims():
     assert (f"lifted precision to {strict['realtime_precision']:.2f} but cut recall to "
             f"{strict['realtime_recall']:.2f} (F1 {strict['realtime_f1_vs_truth']:.2f})") in design
     assert strict["realtime_f1_vs_truth"] < on["realtime_f1_vs_truth"]
+
+
+def test_readme_headline_tiles():
+    """README "Results": the headline tiles and "Where it is stronger", from the results files."""
+    readme = _flat((ROOT / "README.md").read_text())
+    big = load("scale_large.json")["scale_10m_tier2"]
+    assert big["result"]["records"] > 10_000_000
+    assert f"{big['result']['full_run_seconds'] / 60:.0f} minutes on one 16-core machine, {big['result']['clustered_f1']:.2f} clustered F1" in readme
+    assert f"{big['result']['clustered_f1']:.2f} at ten million" in readme
+    h = load("head_to_head.json")
+    m, s = h["copies_50"]["custmatch"], h["copies_50"]["splink_m_from_labels_capped"]
+    assert f"{m['wall_seconds']:.0f} seconds on a laptop, {m['clustered']['f1']:.2f} clustered F1" in readme
+    assert f"custmatch scores {m['clustered']['f1']:.2f} clustered F1 where Splink scores {s['clustered']['f1']:.2f}" in readme
+    assert f"({s['splink_seconds']:.1f} seconds at a million records)" in readme
+    small = h["copies_1"]
+    assert (f"about as accurate on 20,134 records ({small['dedupe']['clustered']['f1']:.2f}), took "
+            f"{small['dedupe']['dedupe_seconds']:.0f} seconds and {small['dedupe']['peak_memory_gb']:.1f} GB there against "
+            f"custmatch's {small['custmatch']['wall_seconds']:.1f} seconds and {small['custmatch']['peak_memory_gb']:.2f} GB") in readme
+    import numpy as np
+    r = load("ensemble.json")
+    diff = {(ds, lt): np.mean([v["f1"] for k, v in r[ds]["forest_catboost"].items() if k.startswith(lt)])
+            - np.mean([v["f1"] for k, v in r[ds]["forest"].items() if k.startswith(lt)])
+            for ds in r for lt in ("random", "active")}
+    assert f"+{np.mean(list(diff.values())):.2f} F1 on average, +{diff[('au', 'random')]:.1f} on sparse records" in readme
+    assert f"+{diff[('historical_50k', 'random')]:.1f} on dense genealogy records" in readme
+    assert f"never more than {-min(diff.values()):.2f} behind" in readme

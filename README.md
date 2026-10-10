@@ -55,6 +55,29 @@ golden records ◄─ households ◄─ customers ◄─ threshold chosen on who
 
 ## Results
 
+| 10 million records | 1 million records | Messy customer data | Ensemble option |
+| :---: | :---: | :---: | :---: |
+| **31 minutes** on one 16-core machine, **96.89** clustered F1 | **71 seconds** on a laptop, **97.99** clustered F1 | **97.3** clustered F1, against Splink's 84.4 | **+0.41** F1 on average, **+1.8** on sparse records |
+
+**Where it is stronger**
+
+- **Messy customer data.** Placeholder, shared and household contacts are recognised, not
+  trusted, so they stop chaining strangers together: at a million records custmatch scores
+  97.99 clustered F1 where Splink scores 78.88, and against a CDP's exact-identifier matching it
+  finds 22 to 26 more points of the true matches.
+- **It keeps going.** Accuracy holds as the file grows - 97.99 at a million records, 96.89 at
+  ten million, on one machine. dedupe, about as accurate on 20,134 records (97.75), took 499
+  seconds and 8.5 GB there against custmatch's 5.4 seconds and 0.35 GB, so a million records was
+  out of reach on the same 16 GB laptop.
+- **An ensemble for hard files.** `"matcher_model": "forest_catboost"` averages the random forest
+  with CatBoost: +0.41 clustered F1 on average over six datasets, +1.3 on dense genealogy records
+  and +1.8 on sparse sign-ups, never more than 0.03 behind on any dataset, for runs about 30%
+  longer.
+
+**Where others win.** Splink needs no labels and is faster once its large blocks are skipped
+(21.6 seconds at a million records); on clean records with names and places only, the tools are
+close.
+
 On a synthetic two-source customer file it reaches **97.3 clustered F1 from 1,000 labelled pairs**
 (Splink's best: 84.4), **98.6 with active learning**, and households at **90.9 F1**:
 
