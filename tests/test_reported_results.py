@@ -15,7 +15,8 @@ DOCS = ROOT / "docs"
 REPORT = (DOCS / "report.md").read_text()
 # the research summary: once README.md, now the short README, the report's opening and reproducing.md
 README = "\n".join((p).read_text() for p in (ROOT / "README.md", DOCS / "report.md", DOCS / "reproducing.md"))
-GUIDE = (DOCS / "guide.md").read_text()
+# the guide and the report: the measurements behind the guide's options moved into the report
+GUIDE = "\n".join((DOCS / n).read_text() for n in ("guide.md", "report.md"))
 
 
 def load(name):
@@ -40,7 +41,7 @@ def test_report_sections_are_numbered_without_gaps():
 def test_every_report_section_reference_exists():
     """Catches 'written up as section N' when section N was never written."""
     import re
-    referenced = {int(m) for m in re.findall(r"[Ss]ection (\d+)", REPORT)}
+    referenced = {int(m) for m in re.findall(r"(?:[Ss]ection|[Cc]hapter) (\d+)", REPORT)}
     present = {int(m) for m in re.findall(r"^## (\d+)\.", REPORT, re.M)}
     assert referenced <= present, f"docs/report.md refers to missing sections {referenced - present}"
 
@@ -302,7 +303,7 @@ def test_tool_validation_claims():
     v = load("custmatch_validation.json")
     f = {k: r["all_records"]["f1"] for k, r in v.items() if isinstance(r, dict)}
     flat = " ".join(GUIDE.replace("**", "").split())
-    assert f"{f['hand_1000']:.1f} clustered F1 with 1,000 labelled pairs" in flat
+    assert f"{f['hand_1000']:.1f} clustered F1 from 1,000 labelled pairs" in _flat((ROOT / "README.md").read_text())
     assert f"{f['hand_500']:.2f} clustered F1 and 1,000 gave {f['hand_1000']:.2f}" in flat
     assert abs(f["hand_1000"] - f["hand_500"]) < 0.5, "the 500-label advice no longer holds"
     j = v["jev_2000_gated_on_300"]
@@ -425,7 +426,7 @@ def test_placeholder_claims():
 
 
 def test_sparse_australian_claims():
-    """docs/guide.md "Sparse records": every figure comes from au_validation.json."""
+    """docs/report.md "Sparse records": every figure comes from au_validation.json."""
     flat = " ".join(GUIDE.replace("**", "").split())
     r = load("au_validation.json")
     for name in ("baseline", "baseline_active", "country_au", "country_au_active"):
@@ -447,7 +448,7 @@ def test_sparse_australian_claims():
 
 
 def test_classifier_bakeoff_claims():
-    """docs/guide.md "Which classifier": the review table and its conclusions come from
+    """docs/report.md "Which classifier": the review table and its conclusions come from
     model_review.json; the removals it justified must hold."""
     import numpy as np
     flat = _flat(GUIDE)
@@ -473,7 +474,7 @@ def test_classifier_bakeoff_claims():
 
 
 def test_forest_catboost_claims():
-    """docs/guide.md "Which classifier": the forest + CatBoost table and its summary come from
+    """docs/report.md "Which classifier": the forest + CatBoost table and its summary come from
     ensemble.json; the opt-in model must still gain on average and lose nowhere by much."""
     import numpy as np
     flat = _flat(GUIDE)
@@ -589,7 +590,7 @@ def test_forest_against_splink_over_three_draws():
     behind = [ds for ds in ref if ds not in ahead]
     assert len(ahead) == 4 and behind == ["febrl3"], (ahead, behind)
     gap = ref["febrl3"] - mean["febrl3"]
-    for text in (_flat((ROOT / "README.md").read_text()), _flat(GUIDE)):
+    for text in (_flat(GUIDE),):
         assert f"beats Splink's unsupervised result on four and is {gap:.1f} behind on febrl3" in text or \
                f"beats Splink's unsupervised result (no labels) on four and is {gap:.1f} behind on febrl3" in text
     order = ("febrl3", "febrl4", "fake_1000", "synthetic", "historical_50k")
@@ -599,7 +600,7 @@ def test_forest_against_splink_over_three_draws():
 def test_speed_claims_match_the_scale_runs():
     default, fixed = load("custmatch_scale.json")[-1], load("custmatch_scale_fixed.json")[-1]
     assert default["records"] > 1_000_000 - 10_000
-    for text in (_flat((ROOT / "README.md").read_text()), _flat(GUIDE)):
+    for text in (_flat(GUIDE),):
         assert f"about {default['full_run_seconds'] / 60:.1f} minutes" in text
         assert f"{round(fixed['full_run_seconds'])} s with \"blocking\": \"fixed\"" in text.replace("`", "")
     assert f"blocking takes {round(default['block_seconds'])} s of {round(default['full_run_seconds'])}" in _flat(GUIDE)
@@ -667,7 +668,7 @@ def test_record_dates_claims():
     assert _near(GUIDE, f"{min(gains):.1f} to {max(gains):.1f} points", "all six runs")
 
 def test_scenario_claims():
-    """docs/guide.md "Scenarios": the scorecard rows and conclusions come from scenarios.json."""
+    """docs/report.md "Scenarios": the scorecard rows and conclusions come from scenarios.json."""
     r = load("scenarios.json")
     flat = _flat(GUIDE)
     V = ("default", "twin_guard", "active", "twin_guard_active")
@@ -695,7 +696,7 @@ def test_cookie_claims():
 
 
 def test_ncvr_claims():
-    """docs/guide.md "A public benchmark": the table rows come from ncvr_leipzig.json."""
+    """docs/report.md "A public benchmark": the table rows come from ncvr_leipzig.json."""
     import numpy as np
     r = load("ncvr_leipzig.json")
     flat = _flat(GUIDE)
@@ -709,7 +710,7 @@ def test_ncvr_claims():
 
 
 def test_cdp_comparison_claims():
-    """docs/guide.md "Deterministic CDP matching vs custmatch": rows come from cdp_comparison.json."""
+    """docs/report.md "Deterministic CDP matching vs custmatch": rows come from cdp_comparison.json."""
     import numpy as np
     r = load("cdp_comparison.json")
     flat = _flat(GUIDE)
@@ -741,7 +742,7 @@ def test_ncvr_splink_and_anonlink_claims():
 
 
 def test_cdp_reassessment_claims():
-    """docs/guide.md "Reassessed for marketing": every table row, and the comparisons in the text,
+    """docs/report.md "Reassessed for marketing": every table row, and the comparisons in the text,
     from cdp_reassess.json (three generated populations, one label draw each)."""
     import numpy as np
     r = load("cdp_reassess.json")
@@ -770,7 +771,7 @@ def test_cdp_reassessment_claims():
 
 
 def test_separation_claims():
-    """docs/guide.md "Couples who separate": every table row comes from separation.json."""
+    """docs/report.md "Couples who separate": every table row comes from separation.json."""
     import numpy as np
     r = load("separation.json")
     flat = _flat(GUIDE).replace("`", "")
@@ -798,7 +799,7 @@ def test_threshold_rule_claims():
 
 
 def test_dense_file_claims():
-    """docs/guide.md "Dense files": the historical_50k blocking ceilings, the three-draw rerun with
+    """docs/report.md "Dense files": the historical_50k blocking ceilings, the three-draw rerun with
     similarity blocking, and the learning curve."""
     import numpy as np
     flat = _flat(GUIDE)
@@ -825,7 +826,7 @@ def test_dense_file_claims():
 
 
 def test_match_weight_claims():
-    """docs/guide.md "A match weight of custmatch's own": the comparison table, the gains, and the
+    """docs/report.md "A match weight of custmatch's own": the comparison table, the gains, and the
     scenario cost that keeps it opt-in."""
     import numpy as np
     flat = _flat(GUIDE)
@@ -856,10 +857,10 @@ def test_match_weight_claims():
 
 
 def test_large_scale_claims():
-    """docs/guide.md "Larger files" and README: 2, 5 and 10 million records, before and after the
+    """docs/report.md "Larger files" and README: 2, 5 and 10 million records, before and after the
     memory redesign, from scale_large.json."""
     r = load("scale_large.json")
-    flat, readme = _flat(GUIDE), _flat((ROOT / "README.md").read_text())
+    flat, readme = _flat(GUIDE), _flat(README)
     for k in ("scale_2m", "scale_5m", "scale_10m"):
         a, b = r[f"{k}_before_memory_redesign"], r[k]
         x = b["result"]
@@ -874,21 +875,20 @@ def test_large_scale_claims():
     assert f"ten million {t[0]:.0f} to {t[1]:.0f} minutes and {b['peak_memory_gb']:.0f} GB" in readme
 
 
-def test_concepts_doc_points_at_real_guide_sections():
-    """docs/concepts.md sends readers to guide sections by name; each must exist (as a heading or,
-    for a bold-led paragraph, its opening words)."""
+def test_guide_points_at_real_sections():
+    """The guide sends readers to sections by name - "X" below, or "X" in report.md - and each must
+    exist, as a heading or a bold-led paragraph."""
     import re
-    concepts = " ".join((DOCS / "concepts.md").read_text().split())
-    named = re.findall(r'the guide, "([^"]+)"', concepts)
-    named += re.findall(r'"([^"]+)", under', concepts)
-    assert named, "the concepts doc no longer points at the guide"
-    headings = set(re.findall(r"^#+ (.+)$", GUIDE, re.M))
-    for name in named:
-        assert name in headings or f"**{name}**" in GUIDE, f"concepts.md points at a missing guide section: {name}"
+    guide = " ".join((DOCS / "guide.md").read_text().split())
+    report = (DOCS / "report.md").read_text()
+    for name in re.findall(r'"([^"]{4,80})" below', guide):
+        assert re.search(rf"^#+ {re.escape(name)}", (DOCS / "guide.md").read_text(), re.M) or f"**{name}**" in guide, name
+    for name in re.findall(r'"([^"]{4,80})" in report\.md', guide) + re.findall(r'report\.md "([^"]{4,80})"', guide):
+        assert re.search(rf"^#+ {re.escape(name)}", report, re.M) or f"**{name}" in report, name
 
 
 def test_full_ncvr_claims():
-    """docs/guide.md "Larger files": the full 5-million-record NCVR run, from scale_large.json."""
+    """docs/report.md "Larger files": the full 5-million-record NCVR run, from scale_large.json."""
     r = load("scale_large.json")["ncvr_all"]["result"]
     flat = _flat(GUIDE)
     assert f"{r['records']:,} records of {r['people']:,} people" in flat
@@ -897,7 +897,7 @@ def test_full_ncvr_claims():
 
 
 def test_full_ncvr_reruns_claims():
-    """docs/guide.md "Larger files": the full NCVR reruns after the memory redesign."""
+    """docs/report.md "Larger files": the full NCVR reruns after the memory redesign."""
     r = load("scale_large.json")
     flat = _flat(GUIDE)
     peak = lambda x: max(v["peak_memory_gb_so_far"] for v in x["progress"].values())  # noqa: E731
@@ -944,7 +944,7 @@ def test_tier2_speedups_match_the_results():
 
 
 def test_head_to_head_and_home_data_claims():
-    """docs/guide.md "Compared with other open-source tools" and the README rows: custmatch,
+    """docs/report.md "Compared with other open-source tools" and the README rows: custmatch,
     Splink 5 and dedupe from head_to_head.json and home_data_benchmark.json."""
     import numpy as np
     flat, readme = _flat(GUIDE), _flat(README)
@@ -1003,7 +1003,7 @@ def test_large_block_check_and_contact_junk_claims():
 
 
 def test_patterned_number_claims():
-    """docs/guide.md "Scenarios": a bought gold number failed every draw while patterns were junk
+    """docs/report.md "Scenarios": a bought gold number failed every draw while patterns were junk
     on sight, and passes every draw now."""
     s = load("scenarios.json")
     assert s["default_before_patterned_numbers"]["scenarios"]["gold_number"]["passed_pct"] == 0

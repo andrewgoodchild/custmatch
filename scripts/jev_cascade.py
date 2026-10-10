@@ -1,6 +1,6 @@
 """Forest → Jev cascade on the full person-record test split: no deep-learning training.
 
-Section 7's best pipeline scores every blocked pair with a random forest, vetoes the pairs it
+Chapter 2's best pipeline scores every blocked pair with a random forest, vetoes the pairs it
 is confident are non-matches (rf <= 0.2), and lets Ditto - a RoBERTa model fine-tuned for ~30
 minutes and scored at ~25 pairs/s - judge the rest. This replaces Ditto with Jev, TypeSafe's
 decision model, called zero-shot with the setup that won in `jev_variants.py` (written
@@ -34,7 +34,7 @@ from person_head_to_head import cluster_at, cluster_scores  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data/person_em"
-VETO = 0.2  # section 7: the forest may reject at rf <= 0.2, never accept
+VETO = 0.2  # chapter 2: the forest may reject at rf <= 0.2, never accept
 FIELDS = {"first_name": "first_name", "surname": "surname", "date_of_birth": "dob",
           "birth_place": "birth_place", "postcode": "postcode_fake",
           "occupation": "occupation", "gender": "gender"}
@@ -139,7 +139,7 @@ def evaluate(te, meta, rf, dt):
                         "forest": round(roc_auc_score(y[routed], rf[routed]), 4)}}
     print(json.dumps(out), flush=True)
 
-    # picked on the full test set (as section 7 reports), for reference
+    # picked on the full test set (as chapter 2 reports), for reference
     full = {}
     for name, s in configs.items():
         th, c = best_threshold(s, te, ids, clusters, n_true)

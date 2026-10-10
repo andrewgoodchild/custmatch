@@ -37,7 +37,7 @@ CONFIG = {"country": "US",
           "extra_fields": [{"name": "town", "compare": "similarity"}, {"name": "postcode", "compare": "edit"}],
           "extra_blocking": [["postcode"]]}
 # postcode alone is a block of thousands; with a name's first letter it catches records whose
-# two names were both corrupted (the most common miss) - docs/guide.md "NCVR"
+# two names were both corrupted (the most common miss) - docs/report.md "NCVR"
 CONFIG_KEYS = dict(CONFIG, extra_blocking=[["postcode"], ["postcode", "first_name:first1"],
                                            ["postcode", "last_name:first1"], ["town", "last_name:soundex"]])
 LSH = {"fields": ["first_name", "last_name"], "with": "town", "bands": 16, "rows": 3}

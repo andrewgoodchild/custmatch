@@ -1,6 +1,6 @@
 """Ditto on customer-style records: does the transformer beat the forest here too?
 
-Ditto was only ever run on historical_50k (section 7), where it beats the forest by 11 clustered
+Ditto was only ever run on historical_50k (chapter 2), where it beats the forest by 11 clustered
 F1. The customer pipeline (`customer_pipeline.py`) uses a random forest and reaches 97.8. This
 asks whether Ditto helps on records that carry addresses, emails and phones.
 
@@ -120,7 +120,7 @@ def evaluate():
 
 
 def golden():
-    """Section 11's question for the better matcher: does it change the merged records?
+    """Chapter 7's question for the better matcher: does it change the merged records?
 
     Golden records built from the test records under three clusterings - the forest, forest
     veto then Ditto (each at its picked threshold from `evaluate`), and perfect linkage - and

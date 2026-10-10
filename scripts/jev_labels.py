@@ -1,6 +1,6 @@
 """Can an LLM replace the hand labels? Train the forest on Jev's labels instead of the truth.
 
-Section 7 showed a zero-shot model is not precise enough to sit in the clustering path. The
+Chapter 2 showed a zero-shot model is not precise enough to sit in the clustering path. The
 use the 2025-26 literature supports instead (Steiner & Bizer 2026) is labelling: have the LLM
 label the training pairs, then train the supervised matcher on those labels. Jev labels every
 training pair with its best setup from `jev_variants.py` (written criteria + structured fields);
@@ -13,8 +13,8 @@ is trained two ways:
 and scored exactly as its hand-labelled counterpart, on the same test pairs, clustered, with
 the threshold tuned on one half of the test people and scored on the other.
 
-  jev_labels.py historical    person_em training pairs -> 152,772-pair test split (section 7)
-  jev_labels.py customer      customer pipeline training pairs -> its 14,997 test pairs (section 9)
+  jev_labels.py historical    person_em training pairs -> 152,772-pair test split (chapter 2)
+  jev_labels.py customer      customer pipeline training pairs -> its 14,997 test pairs (chapter 5)
 """
 import json
 import sys

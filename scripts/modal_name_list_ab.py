@@ -9,7 +9,7 @@ populations and the sparse Australian validation, three label draws each.
     OLD_TREE=/tmp/custmatch_8c117bc NAME_LIST=~/.cache/custmatch/name_variants.csv modal run scripts/modal_name_list_ab.py
 
 (name_variants.csv was built by scripts/build_name_variants.py, removed in 0.1.0; check out 8c117bc
-to rebuild it.) Result: no measurable difference - see docs/guide.md "Removed in 0.1.0".
+to rebuild it.) Result: no measurable difference - see docs/report.md "Removed in 0.1.0".
 
 Writes results/name_list_ab.json.
 """

@@ -14,7 +14,7 @@ questions per call. Each variant below changes one of those, on the two person t
 
 The criteria text is fixed below and was written from domain knowledge before any variant was
 run - it is not tuned on these pairs. Every variant is reported. Cut-offs are tuned on one
-half of the pairs and scored on the other (the split used for jev-1.13 in section 6).
+half of the pairs and scored on the other (the split used for jev-1.13 in chapter 10).
 """
 import json
 import random

@@ -44,7 +44,7 @@ docker compose -f server/docker-compose.yml up -d scheduler
 Then open http://localhost:8765/dashboard and paste a key with the `steward` (or `admin`) role.
 
 The image holds the library's default model only. For the opt-in `"matcher_model":
-"forest_catboost"` (docs/guide.md "Which classifier"), build it with CatBoost: `CUSTMATCH_EXTRAS=catboost
+"forest_catboost"` (docs/report.md "Which classifier"), build it with CatBoost: `CUSTMATCH_EXTRAS=catboost
 docker compose -f server/docker-compose.yml build`, or `docker build --build-arg CUSTMATCH_EXTRAS=catboost
 ...`. A run trained with it cannot be served by an image without it; the API says so.
 
@@ -196,7 +196,7 @@ Measured with Postgres on a laptop (`server/scale_test.py`, `results/server_scal
 million records: loads about 1 minute, a batch run about 2.5 minutes (2-3 GB of memory), the
 real-time matcher starts in 6 seconds and holds about 0.5 GB, a real-time match takes 24 ms
 (median) and a lookup 7 ms; the database grows by about 1.8 GB. The batch library has run 10
-million records on one 16-core machine (docs/guide.md, "Larger files").
+million records on one 16-core machine (docs/report.md, "Larger files").
 
 ## Troubleshooting
 

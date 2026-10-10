@@ -1,8 +1,8 @@
-"""Golden-record survivorship, as measured in docs/report.md section 11.
+"""Golden-record survivorship, as measured in docs/report.md chapter 7.
 
 For each cluster and field, pick the surviving value. On a two-source file the modal rules
 (`most_common`, `most_complete`) win on names; `first_seen` / `source_priority` depend on source
-order. Section 11 also shows the ceiling: a value no record in the cluster holds cannot be
+order. Chapter 7 also shows the ceiling: a value no record in the cluster holds cannot be
 recovered by any rule.
 """
 from collections import Counter

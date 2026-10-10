@@ -1,6 +1,6 @@
 """Training labels for the forest: drawn for hand-labelling, or made by Jev behind a gate.
 
-docs/report.md section 7: a forest trained on Jev's labels lost half a point on customer-style
+docs/report.md chapter 4: a forest trained on Jev's labels lost half a point on customer-style
 records, where Jev labelled 98.9% of pairs correctly, and eleven points on messy records,
 where it managed 91%. So `label` first has Jev label pairs YOU labelled, and refuses to label
 the rest when its accuracy on them is under `min_accuracy` (default 98%).
@@ -260,7 +260,7 @@ def label(config_path, n, check_path, out_path, min_accuracy=98.0, max_cost=1.0,
         raise GateFailed(
             f"Jev labelled {gate['accuracy']}% of your {len(hy)} check pairs correctly "
             f"(precision {gate['precision']}, recall {gate['recall']}); below {min_accuracy}% a "
-            "forest trained on its labels degrades badly (docs/report.md section 7: 91% cost 10.6 "
+            "forest trained on its labels degrades badly (docs/report.md chapter 4: 91% cost 10.6 "
             f"clustered F1). Hand-label instead: custmatch sample. Gate: {json.dumps(gate)}")
 
     gate["warnings"] = []

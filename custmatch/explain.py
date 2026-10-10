@@ -7,7 +7,7 @@ and whether it is a BRIDGE: a link whose removal would split its customer in two
 Rows are ordered weakest first, because that is where the false merges are: on the synthetic
 customer file the weakest 10% of links held 86% of the false ones (160 of 187). Ordering by
 bridges found 44 for the same effort - with about two records per customer most links are
-bridges. On files with many records per customer (docs/report.md section 10), bridges matter more,
+bridges. On files with many records per customer (docs/report.md chapter 2), bridges matter more,
 so the flag is kept.
 """
 import networkx as nx

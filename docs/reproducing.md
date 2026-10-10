@@ -67,7 +67,7 @@ what else was resident.
 | `scripts/household_research.py` | Household and shared-contact ideas from the literature (customer-level profiling, fuzzy addresses, contact + surname merge) against true households | ~1 min |
 | `scripts/au_customer_data.py` | Builds the sparse Australian customer file: web / app / store channels, partial names, mobiles and emails in many formats, nicknames, anglicised names, junk and fictional numbers, known people and households; `--scripts` writes a copy with some names in Chinese or Arabic script | ~1 min |
 | `scripts/au_validate.py` | custmatch on that file, each normalisation step and labelling strategy over three label draws (`country_au_active` is the recommended setup); `--data au_customer_script` runs the native-script copy; `ceilings` the blocking and household limits | ~3 min per variant |
-| `scripts/matcher_bakeoff.py` | Random forest vs histogram boosting, CatBoost, TabPFN v2 and `auto` selection on all six datasets, same label files for every model, three draws (`uv pip install catboost tabpfn`; TabPFN wants a GPU); `--tag NAME --override JSON` runs a config variant | ~5 h, mostly TabPFN |
+| `scripts/matcher_bakeoff.py` | The forest on all six datasets, same label files for every model, three draws; `--tag NAME --override JSON` runs a config variant (the other models it once compared - hgb, CatBoost, TabPFN, `auto` - were removed in 0.1.0; `scripts/modal_models.py` reruns them) | ~1 h |
 | `scripts/modal_models.py` | On Modal, in parallel: the forest against hgb, ExtraTrees, LightGBM, XGBoost, CatBoost (CPU) and TabPFN v2, TabICL (L4 GPU) on all six datasets, same labels for every model, three draws; `--models forest,forest_match_weight --out results/match_weight.json` compares the match weight | ~1 h, ~$5-8 |
 | `scripts/modal_rerun.py` | On Modal, one container per experiment command, results merged back into `results/`: the published experiments that set a country profile (CDP, couples, cookies, record dates, scenarios, order dependence, NCVR) | ~2 h on the longest job, ~$5 |
 | `scripts/modal_name_list_ab.py` | On Modal: the code before the Wikidata name list was removed, with and without the list, on the CDP populations and the Australian file, three draws | ~30 min, ~$2 |
@@ -158,7 +158,7 @@ removed, allocator cache, the `[SEP]` fallback, the `.dk` cache check, and an op
 ## Not done
 
 - Clustering: connected components, a bridge-aware variant, and re-cutting customers over
-  `max_cluster`. Correlation clustering was measured and removed (guide, "Removed in 0.1.0").
+  `max_cluster`. Correlation clustering was measured and removed (report, "Removed in 0.1.0").
 - GPT-4 (`gpt-4-0613`) not rerun: ~$21 for the five product sets, and it retires 2026-10-23.
 - Public and generated data only. The generated customer files (US and Australian) do have
   nicknames, households, shared phones and moves, but their errors were written by the same

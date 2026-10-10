@@ -1,16 +1,16 @@
 """RF → Ditto cascade on person records: how much of Ditto's clustering quality survives when
 Ditto only scores the pairs the forest is unsure about?
 
-Section 7 argues for a cascade because Ditto scores ~25 pairs/s against the forest's instant.
+Chapter 2 argues for a cascade because Ditto scores ~25 pairs/s against the forest's instant.
 Every pair gets the forest's score; a pair goes to Ditto only when lo < rf <= hi. Below lo it is
 rejected outright, above hi it is accepted outright (hi = 1 means never: the forest only
 rejects). Edges are then clustered by connected components exactly as in
 `person_head_to_head.py`, and optionally by the bridge-aware rule from `kuzu_graph.py`.
 
-Uses the per-pair score dumps from section 7 - no training, no inference:
+Uses the per-pair score dumps from chapter 2 - no training, no inference:
 results/person_scores_rf.npz, results/person_scores_ditto.npz.
 
-Tuning is honest in one respect the section 7 sweep is not: the cascade's parameters are
+Tuning is honest in one respect the chapter 2 sweep is not: the cascade's parameters are
 chosen on one half of the test people and scored on the other (split by person, so no cluster
 straddles the halves), then the halves swap. The full-test grid is reported alongside so the
 optimism of picking on test is visible.
@@ -29,7 +29,7 @@ from kuzu_graph import bridge_aware, labels_from_keep  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data/person_em"
-DITTO_PAIRS_PER_SEC = 25  # measured in section 7: 152k pairs in ~100 min
+DITTO_PAIRS_PER_SEC = 25  # measured in chapter 2: 152k pairs in ~100 min
 
 LOS = [0.0, 0.01, 0.02, 0.05, 0.1, 0.2]           # rf <= lo: reject without Ditto
 HIS = [0.9, 0.95, 0.98, 0.99, 0.995, 1.0]         # rf > hi: accept without Ditto
@@ -110,7 +110,7 @@ def main():
         out[name] = best
         print(f"{name:20s} best clustered F1 {best['f1']:.2f} @ {best['threshold']}", flush=True)
 
-    # --- full-test grid (picked on test, like section 7: optimistic)
+    # --- full-test grid (picked on test, like chapter 2: optimistic)
     df = grid(rf, dt, te, ids, clusters, n_true)
     budgets = [0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 1.0]
     out["frontier_picked_on_test"] = frontier(df, budgets)
@@ -154,7 +154,7 @@ def main():
               f"th {r['threshold']})  vs Ditto alone {r['ditto_only_f1']:.2f}")
 
     # --- bridge-aware clustering (kuzu_graph.py's rule) against plain thresholding, both tuned
-    # on the same fine grid. Section 10 originally compared bridges tuned up to 0.99 against a
+    # on the same fine grid. Chapter 2 originally compared bridges tuned up to 0.99 against a
     # plain threshold capped at 0.95, which credited the bridge rule with a threshold gain.
     edges = pd.DataFrame({"src": te["left"], "dst": te["right"]})
     configs = [("random_forest_only", None, None), ("ditto_only", -1.0, 1.0),

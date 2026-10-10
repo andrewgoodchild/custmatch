@@ -1,26 +1,54 @@
 # custmatch
 
+[![tests](https://github.com/andrewgoodchild/custmatch/actions/workflows/tests.yml/badge.svg)](https://github.com/andrewgoodchild/custmatch/actions/workflows/tests.yml)
+[![licence: Apache 2.0](https://img.shields.io/badge/licence-Apache%202.0-blue.svg)](https://github.com/andrewgoodchild/custmatch/blob/main/LICENSE)
+![python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)
+
 Find the records that are the same customer - across your CRM, billing and web sign-ups -
 group them into households, and write one golden record per customer.
 
-**Built for messy customer data.** General-purpose matchers compare fields one at a time and
-take an agreeing email or phone at face value. Customer data breaks that: the same email is a
-family's, a phone was typed in by a call centre, "noemail@noemail.com" is on a hundred records.
-custmatch is built around those problems:
+![One customer in the steward dashboard: the golden record, and the links between five records from three sources](https://raw.githubusercontent.com/andrewgoodchild/custmatch/main/docs/images/dashboard-customer.png)
 
-- **Junk and shared contacts are recognised, not trusted.** Placeholder values (test@test.com,
-  0400 000 000, noemail@noemail.com) are ignored, and an email or phone shared by a household is
-  weighed as household evidence, not proof of one person.
-- **Households, not just people.** Spouses, parents and children, flatmates sharing an address
-  and a phone are kept as separate customers in one household.
-- **Names and formats as customers write them.** Nicknames, typos, swapped names, accents, other
-  scripts; phones, dates, emails and postcodes cleaned by country profile (US, AU, NZ, GB, CA).
-- **No chaining.** The match threshold is chosen on whole customers, not pairs, so one bad link
-  cannot snowball into a giant customer.
+## Why
 
-It learns from a few hundred labelled pairs (active learning picks the useful ones), explains
-every link it makes, and keeps customer IDs stable as new records arrive. Every choice in it
-was measured; the research is in this repo.
+Customer-matching projects stumble on the same problems. Records arrive in different formats,
+with typos, nicknames and swapped names, and web sign-ups carry little more than a first name
+and an email. Contact details lie: "noemail@noemail.com" is on a hundred records, a family shares
+one email, a call centre typed in its own phone number. Spouses, parents and children, twins
+and two John Smiths look like one person; one weak link chains strangers into a giant customer;
+nobody can say why two records were merged; a steward's correction is lost on the next run;
+customer IDs churn downstream; and the data is personal. custmatch is built around those
+problems: junk and shared contacts are recognised rather than trusted, households are kept
+apart from people, the match threshold is judged on whole customers so it cannot chain, every
+link is explained, decisions and IDs survive reruns, and contacts can be matched hashed.
+
+## How it works
+
+```
+records ─► clean & normalise ─► profile contacts ─► blocking ─► compare pairs ─► random forest
+                                                                                      │
+golden records ◄─ households ◄─ customers ◄─ threshold chosen on whole customers ◄────┘
+```
+
+- **Clean and normalise** names, phones, dates, emails and addresses by country (US, AU, NZ, GB,
+  CA): nicknames, transliteration, Gmail dots, phone formats.
+- **Profile contacts**: each email and phone is personal, a household's, or junk - judged by who
+  shares it, so junk and shared values stop counting as proof.
+- **Blocking** compares only records that share a key (a surname and street, an email...), so a
+  million records make millions of pairs, not half a trillion.
+- **Compare pairs** with name similarity, rarity and graded dates; a **random forest** learns
+  from a few hundred labelled pairs (active learning picks the useful ones).
+- **Threshold on whole customers**: links are joined into customers, and the threshold is the
+  one whose *customers*, not pairs, are most accurate - the project's central finding.
+- **Households** group customers by address and shared contacts; a **golden record** takes the
+  best value of each field.
+
+[docs/guide.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/guide.md) explains each step.
+
+## Results
+
+On a synthetic two-source customer file it reaches **97.3 clustered F1 from 1,000 labelled pairs**
+(Splink's best: 84.4), **98.6 with active learning**, and households at **90.9 F1**:
 
 | Compared on the same data | custmatch | Alternative |
 | --- | --- | --- |
@@ -33,36 +61,11 @@ was measured; the research is in this repo.
 | The synthetic file copied to 1,006,700 records, one laptop: clustered F1 / seconds / peak memory | **97.99** / 71.0 / **3.64 GB** | Splink 5, large blocks skipped: 78.88 / **21.6** / 5.96 GB |
 | The synthetic file, 20,134 records: clustered F1 / seconds / peak memory | 97.38 / **5.4** / **0.35 GB** | dedupe: **97.75** / 499 / 8.5 GB |
 
-The advantage is largest where customer-data problems exist; on clean, name-only data such as
-the voter file the two are close, and Splink there learned from labels custmatch's own model
-chose. Splink is faster once its large blocks are skipped; dedupe matches custmatch's accuracy
-on the customer file but is about 90 times slower. On the other tools' own datasets custmatch
-leads on noisy person data; on dedupe's organisation records dedupe wins one, and Splink the
-other unless custmatch's `max_block` is raised as its warning advises (docs/guide.md "Compared with other
-open-source tools"). The Australian rows are three
-independently generated populations, against a CDP tuned on the truth - generous to it
-(docs/guide.md "Reassessed for marketing"). Three conditions:
-
-- **custmatch needs good labels.** With 300 random labels and no active learning, or with 5% of
-  labels wrong, its precision swung between datasets from the 70s to the high 90s - often worse
-  than the CDP, which needs no labels. `summary.json` warns when labels are weak.
-- **Its default threshold is tuned for overall accuracy,** and makes more wrong merges between
-  strangers than the CDP (similar names, sparse records), though far fewer within households. For
-  contacting people use `"min_precision"` and `"contact_confidence"`: safer than the CDP, at the
-  cost of finding fewer matches.
-- **Its threshold is judged on the randomly drawn labels.** With only a dozen matches among them
-  the estimate is coarse; since 0.1.0 custmatch takes the middle of the thresholds those labels
-  cannot tell apart (this fixed a voter draw that had dropped to 85.4), and `summary.json` warns
-  below 30 random matches.
-
-On that customer file it reaches **97.3 clustered F1 from 1,000 labelled pairs** (Splink's best:
-84.4), **98.6 with active learning**, and households at **90.9 F1**. The synthetic and
-Australian files were generated for this project, so their errors are ones the tool was designed
-around - see the report's caveats. On five benchmarks (four public, plus that synthetic file),
-averaged over three label draws, it beats Splink's unsupervised result on four and is 0.3 behind
-on febrl3 (measured before 0.1.0's threshold rule). A million records take about 1.7 minutes on a laptop (94 s with `"blocking":
-"fixed"`), and ten million 37 to 57 minutes and 34 GB on a 16-core cloud machine - measured
-on copies of a 20,000-record file, so blocks grew less than they would in a real file of that size.
+The synthetic and Australian files were generated for this project, so their errors are ones the
+tool was designed around; it needs good labels; and on clean name-only data such as the voter
+file the tools are close. The [report](https://github.com/andrewgoodchild/custmatch/blob/main/docs/report.md)
+has every experiment, its caveats and the conditions above, and the test suite checks every
+number against `results/*.json`.
 
 ## Quick start
 
@@ -77,23 +80,21 @@ custmatch sample config.json --active to_label.csv --n 100 --out more.csv   # th
 custmatch run config.json --labels labels.csv --out results/
 ```
 
-All example data is synthetic (`examples/README.md`). `config.json` maps your files' columns onto the pipeline's; `examples/demo/config.json` is a
-small working example (`examples/synthetic` and `examples/au` need the full generated files -
-see docs/reproducing.md). No SSN, or only a first name plus an email or mobile? Add `"country": "AU"`
-(or your country's code) and label with `sample --active`: on a sparse Australian test file -
-generated here, so its errors are ones the fixes were written for - that took clustered F1 from
-54.9 to 81.7 (`examples/au/config.json`, docs/guide.md "Sparse records"). The run writes `clusters.csv` (customer and household per record),
-`golden_records.csv`, `links.csv` (every link with its evidence, weakest first) and a
-`summary.json` with warnings.
+`config.json` maps your files' columns onto custmatch's fields; `examples/demo/config.json` is a
+small working example, and all example data is synthetic (`examples/README.md`). For sparse
+records - only a first name plus an email or mobile - add `"country": "AU"` (or your country's
+code) and label with `sample --active`: on a sparse Australian test file that took clustered F1
+from 54.9 to 81.7 (`examples/au/config.json`). The run writes `clusters.csv` (customer and
+household per record), `golden_records.csv`, `links.csv` (every link with its evidence, weakest
+first), `suspect_records.csv` and a `summary.json` with warnings.
 
 ## The service: custmatch-server
 
 The library runs a batch over files. **custmatch-server** runs it as a self-hosted service next to
 your data - one Docker image, one database (Postgres, or SQLite for a trial):
 
-- **Source records and their loads** kept in the database, every version of every record;
-  files dropped in an inbox loaded and the batch run on a schedule, with health checks and
-  alerts.
+- **Source records and their loads** kept in the database, every version of every record; files
+  dropped in an inbox loaded and the batch run on a schedule, with health checks and alerts.
 - **Real-time matching and lookups** over HTTP (`POST /match`, `GET /records/...`), consistent
   with the batch run, which reconciles every real-time decision.
 - **A steward dashboard**: the review queue with a breakdown of every score, customers as a
@@ -108,33 +109,37 @@ docker compose -f server/docker-compose.yml up -d --build db api   # then see se
 
 ![The review queue: two records side by side, and why the model scored them 60%](https://raw.githubusercontent.com/andrewgoodchild/custmatch/main/docs/images/dashboard-review.png)
 
+![The model's accuracy against the threshold, and how its scores are spread](https://raw.githubusercontent.com/andrewgoodchild/custmatch/main/docs/images/dashboard-model.png)
+
 [server/README.md](https://github.com/andrewgoodchild/custmatch/blob/main/server/README.md) is the operator guide;
 [docs/design/service.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/design/service.md) the design and its measurements.
 
 ## Features
 
 **Key:** ✅ done and measured · ◐ opt-in · ❌ not built yet.
-[guide.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/guide.md) and [report.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/report.md) hold the numbers.
 
 ### Matching
 
 | Feature | Status | Notes |
 | --- | --- | --- |
 | Learns from your labelled pairs; the threshold is chosen on whole customers, which stops chaining | ✅ | The project's central finding |
-| Active learning and LLM-assisted labelling | ✅ | Active learning is essential on sparse data; the LLM sends data to a third party, so it needs explicit opt-in |
+| Active learning and LLM-assisted labelling | ✅ | The LLM sends data to a third party, so it needs explicit opt-in |
 | Country profiles: US, AU, NZ, GB, CA, several per file | ✅ | Phones, dates, emails, postcodes, SSN checks, nicknames |
 | Name variation: nicknames, typos, swapped names, accents, Chinese and Arabic script | ✅ | |
-| Junk and placeholder contacts ignored (test@test.com, 0400 000 000) | ✅ | Placeholder names and addresses are opt-in |
-| Sparse records: a first name and an email or mobile | ✅ | 54.9 to 81.7 clustered F1 on the sparse Australian file |
-| Households: couples, families, shared phones and emails | ✅ | 90.9 household F1 on the US synthetic file |
+| Junk and placeholder contacts ignored (test@test.com, 0400 000 000) | ✅ | Bought "gold" numbers kept; placeholder names and addresses opt-in |
+| Sparse records: a first name and an email or mobile | ✅ | |
+| Households: couples, families, shared phones and emails | ✅ | |
+| Large entities that share every key (an organisation with hundreds of records) | ✅ | Checked by the model, not skipped as junk |
+| Suspect records flagged for review: profanity, disposable or random-looking emails | ✅ | `suspect_records.csv`; never changes a match |
 | Twins kept apart | ◐ | `"twin_guard"` |
 | Safe contact details: a precision target, and contacts taken only through certain links | ◐ | `"min_precision"`, `"contact_confidence"`, `contacts.csv` |
-| One record per person in a duplicate-free source (a voter roll, a loyalty scheme) | ◐ | `"unique_sources"`; +2.4 precision on 200,000 NCVR voters (one draw) |
+| One record per person in a duplicate-free source (a voter roll, a loyalty scheme) | ◐ | `"unique_sources"` |
 | Trusted IDs: same loyalty or customer number, same person | ✅ | `"trusted_ids"` |
-| Record dates: moves, name changes, reissued mobiles | ◐ | `"record_dates"`; +1.0 F1 on a dated test file |
-| Cookie and device-ID stitching, with shared-device and call-centre guards | ✅ | `"identity_events"`; +2.5 F1 on generated events |
+| Record dates: moves, name changes, reissued mobiles | ◐ | `"record_dates"` |
+| Cookie and device-ID stitching, with shared-device and call-centre guards | ✅ | `"identity_events"` |
+| A forest and CatBoost averaged, for hard and sparse files | ◐ | `"matcher_model": "forest_catboost"` |
 | Address verification against official files (G-NAF, USPS) | ❌ | Needs licensed reference data |
-| Business (B2B) matching | ❌ | People and households only |
+| Business (B2B) matching: companies and their contacts | ❌ | People and households |
 
 ### Golden records
 
@@ -152,7 +157,7 @@ docker compose -f server/docker-compose.yml up -d --build db api   # then see se
 | Steward overrides and unmerge, kept across runs | ✅ | `"overrides"` |
 | Monitoring: match rates and drift across runs | ✅ | `custmatch monitor` |
 | Real-time matching and lookup | ✅ | custmatch-server: `POST /match`, `GET /records/...` |
-| Steward dashboard, scheduled runs, health checks and alerts | ✅ | custmatch-server; see [server/README.md](https://github.com/andrewgoodchild/custmatch/blob/main/server/README.md) |
+| Steward dashboard, scheduled runs, health checks and alerts | ✅ | custmatch-server |
 
 ### Trust and privacy
 
@@ -167,10 +172,8 @@ docker compose -f server/docker-compose.yml up -d --build db api   # then see se
 
 | | |
 | --- | --- |
-| [docs/concepts.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/concepts.md) | The ideas behind each step, for newcomers: blocking, Soundex, features, labels and active learning, the random forest, thresholds and chaining, households, survivorship, and a glossary |
-| [docs/guide.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/guide.md) | Using the tool: config, labelling (by hand, active learning or an LLM), outputs, `custmatch add`, every option and what it measured, comparison with Splink, Zingg, dedupe and others |
-| [docs/report.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/report.md) | The research: what works for entity resolution on person and customer records, what reproduced from the literature, then every experiment with method details and caveats |
-| [docs/pain-points.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/pain-points.md) | The usual problems in customer-matching projects, what custmatch does about each, and the evidence |
+| [docs/guide.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/guide.md) | Using custmatch: how it works, step by step; your config, labels and a run; running it over time; every option; a glossary |
+| [docs/report.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/report.md) | The research: what was found, then one chapter per question - whole customers not pairs, which matcher, labels, fake contacts and households, blocking and scale, golden records, CDPs, other tools - and reproductions of published work |
 | [docs/reproducing.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/reproducing.md) | Rebuilding the datasets, rerunning every experiment, the test suite, and reproduction traps |
 | [server/README.md](https://github.com/andrewgoodchild/custmatch/blob/main/server/README.md) | Running custmatch-server: start it, load data, keys, schedules, the dashboard, monitoring, backup, upgrades |
 | [docs/design/service.md](https://github.com/andrewgoodchild/custmatch/blob/main/docs/design/service.md) | The service's design: one database, real-time matching, the schema, the steward tools, and what each was measured at |

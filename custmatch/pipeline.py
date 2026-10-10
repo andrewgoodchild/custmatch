@@ -4,7 +4,7 @@
   labelled pairs) -> threshold chosen AFTER clustering -> customers -> households -> golden
   records
 
-The threshold rule is the report's central lesson (docs/report.md section 7): a threshold that is
+The threshold rule is the report's central lesson (docs/report.md chapter 2): a threshold that is
 good pairwise can chain thousands of records into one customer. So the threshold is chosen by
 closure-aware F1 - a held-out labelled pair counts as matched only if its two records end up in
 the same cluster - cross-fitted over 4 folds so every labelled pair helps choose it (a single
@@ -505,7 +505,7 @@ def run(config_path, labels_path, out_dir, seed=0, log=print, model_dir=None, pr
         summary["warnings"].append(
             "every label was drawn at random: add actively chosen pairs (custmatch sample --active). With "
             "300 random labels and none chosen actively, custmatch was less precise than well-configured "
-            "exact-identifier matching (docs/guide.md \"Reassessed for marketing\")")
+            "exact-identifier matching (docs/report.md \"Reassessed for marketing\")")
     if saved is None and len(ly) and 0 < random_matches < MIN_RANDOM_MATCHES:
         summary["warnings"].append(
             f"only {random_matches} of your randomly drawn labels are matches, and the threshold is judged on "

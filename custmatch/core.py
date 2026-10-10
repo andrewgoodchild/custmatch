@@ -1,4 +1,4 @@
-"""The customer-matching pipeline's stages, as measured in docs/report.md section 9.
+"""The customer-matching pipeline's stages, as measured in docs/report.md chapter 5.
 
 profile contacts -> block (hub suppression, junk never a key) -> features (contact agreement
 weighted by rarity, junk treated as missing) -> [a supervised matcher] -> connected components

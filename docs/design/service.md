@@ -122,7 +122,7 @@ mix. Keep the previous run for rollback; drop older ones (see erasure).
 
 **Memory:** on one machine with 128 GiB, ten million records ran in 37 to 57 minutes at about
 34 GB; a real file whose blocks grow (the full NCVR benchmark: 5 million records, 69 million
-candidate pairs) needed about 19 GB after the memory redesign - see the guide, "Larger files". Size
+candidate pairs) needed about 19 GB after the memory redesign - see the report, "Larger files". Size
 the batch worker for the batch run; the API and dashboard need little.
 
 ## Real-time matching
@@ -276,7 +276,7 @@ pandas 3 already stores text as Arrow strings: the loaded table is about 200 MB 
 and converting it explicitly saved nothing (`poc/arrow_strings.py`). `pyproject.toml` does not pin
 pandas, so a user on pandas 2 gets Python-object strings and more memory; the service image should
 pin pandas 3. The batch run's memory is in its working tables (blocking, features, model scores,
-outputs) - see the guide, "Larger files".
+outputs) - see the report, "Larger files".
 
 ## Security
 
