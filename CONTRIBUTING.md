@@ -39,4 +39,4 @@ The research scripts need more (see `docs/reproducing.md`).
 ## Reporting problems
 
 Open an issue with the config (column names are enough, not the data), the command, and
-`summary.json`. For security or privacy problems see `SECURITY.md`.
+`summary.json`. For security or privacy problems see docs/guide.md, "Security".

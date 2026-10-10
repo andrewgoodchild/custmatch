@@ -1,12 +1,11 @@
-"""The custmatch tool: config handling, the end-to-end run, and the Jev labelling gate.
+"""The custmatch tool: config handling, the end-to-end run, labelling, and everything after.
 
-No network: Jev is replaced by an injected judge. The data is generated here - people in two
+The data is generated here - people in two
 sources with typos, households sharing an address and surname, and a junk email and phone
 carried by unrelated people - so the run's output can be checked against known identities.
 """
 import json
 import random
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -196,56 +195,6 @@ def test_too_few_labels_is_refused(world):
     pd.read_csv(tmp / "labels.csv").head(50).to_csv(tmp / "few.csv", index=False)
     with pytest.raises(io.ConfigError, match="at least"):
         pipeline.run(tmp / "config.json", tmp / "few.csv", tmp / "out3")
-
-
-# ------------------------------------------------------------------------------ Jev gate
-def test_gate_blocks_inaccurate_labeller_before_bulk_labelling(world):
-    tmp, truth, _ = world
-    all_candidate_labels(tmp, truth, tmp / "check.csv")
-    calls = []
-
-    def always_yes(pairs, max_cost):
-        calls.append(len(pairs))
-        return [0.9] * len(pairs), 0.0
-    with pytest.raises(labels.GateFailed, match="Hand-label instead"):
-        labels.label(tmp / "config.json", 100, tmp / "check.csv", tmp / "jl.csv", judge=always_yes)
-    assert len(calls) == 1, "the bulk pairs must not be sent once the check fails"
-
-
-def test_gate_passes_accurate_labeller_and_keeps_hand_labels(world):
-    tmp, truth, _ = world
-    all_candidate_labels(tmp, truth, tmp / "all.csv")
-    everything = pd.read_csv(tmp / "all.csv")
-    everything.iloc[: len(everything) // 2].to_csv(tmp / "check.csv", index=False)  # half hand-labelled
-    df, _ = io.load(tmp / "config.json")
-
-    def oracle(pairs, max_cost):
-        # an accurate judge: answers from the records' true identity via a lookup on content
-        index = {json.dumps(labels.record(r), sort_keys=True): truth[k]
-                 for r, k in zip(df.to_dict("records"), io.key(df))}
-        return [float(index[json.dumps(a, sort_keys=True)] == index[json.dumps(b, sort_keys=True)])
-                for a, b in pairs], 0.001
-    gate = labels.label(tmp / "config.json", 50, tmp / "check.csv", tmp / "jl.csv", judge=oracle)
-    assert gate["accuracy"] == 100.0 and not gate["warnings"]
-    out = pd.read_csv(tmp / "jl.csv", dtype=str)
-    assert set(out.by) == {"hand", "jev"}
-    assert (out.by == "hand").sum() == len(pd.read_csv(tmp / "check.csv"))
-
-
-def test_jev_prompt_is_the_measured_one():
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-    import jev_variants
-    assert labels.CRITERIA == jev_variants.CRITERIA
-    assert labels.QUESTION == jev_variants.QUESTION and labels.PLACEHOLDERS == jev_variants.PLACEHOLDERS
-
-
-def test_label_when_every_candidate_is_already_hand_labelled(world):
-    tmp, truth, _ = world
-    all_candidate_labels(tmp, truth, tmp / "check_all.csv")
-    gate = labels.label(tmp / "config.json", 50, tmp / "check_all.csv", tmp / "jl2.csv",
-                        judge=lambda pairs, max_cost: ([1.0 if i % 2 else 0.0 for i in range(len(pairs))], 0.0),
-                        min_accuracy=0)
-    assert gate["labelled_by_jev"] == 0
 
 
 # ------------------------------------------------------------------------------ active learning
@@ -1122,17 +1071,7 @@ def test_cli_commands(world, tmp_path):
     assert cli.main(["blocking", cfg]) == 0
     _labels_from_truth(tmp / "config.json", truth, tmp / "labels.csv")
     assert cli.main(["run", cfg, "--labels", str(tmp / "labels.csv"), "--out", str(tmp / "out")]) == 0
-    assert cli.main(["label", cfg, "--check", str(tmp / "labels.csv"), "--out", str(tmp / "j.csv")]) == 2
-    assert not (tmp / "j.csv").exists(), "label ran without --send-to-openrouter"
     assert cli.main(["run", cfg, "--labels", str(tmp / "nope.csv"), "--out", str(tmp / "o2")]) == 2
-
-
-def test_llm_records_never_carry_an_ssn_by_default():
-    r = {"first_name": "ann", "middle_initial": "", "last_name": "lee", "date_of_birth": "1990-01-01",
-         "ssn": "123456789", "email": "a@b.com", "phone": "1", "addr_number": "1", "addr_street": "elm st", "addr_unit": ""}
-    assert "ssn" in labels.record(r)                    # a human labeller sees it
-    assert "ssn" not in labels.llm_record(r, {})       # the LLM does not
-    assert "ssn" in labels.llm_record(r, {"llm_fields": ["ssn"]})
 
 
 def test_confidence_is_higher_for_strongly_linked_records():

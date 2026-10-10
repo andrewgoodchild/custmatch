@@ -20,6 +20,9 @@ import pandas as pd
 from custmatch import labels, pipeline
 from custmatch.core import partition_scores
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import jev_labelling  # noqa: E402  (the LLM labelling researched in report chapter 4)
+
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "examples/synthetic/config.json"
 DATA = ROOT / "data/customer"
@@ -119,7 +122,7 @@ def main():
             check = tmp / "check.csv"
             labels.sample(CONFIG, 300, check, seed=2)
             fill(check, gold)
-            gate = labels.label(CONFIG, 2000, check, tmp / "jev_labels.csv", max_cost=0.30)
+            gate = jev_labelling.label(CONFIG, 2000, check, tmp / "jev_labels.csv", max_cost=0.30)
             lab = pd.read_csv(tmp / "jev_labels.csv", dtype=str, keep_default_na=False)
             jl = lab[lab.by == "jev"]
             gate["jev_label_accuracy_vs_truth"] = round(100 * float(np.mean(

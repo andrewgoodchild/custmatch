@@ -165,7 +165,7 @@ to the review queue.*
 | Feature | Status | Notes |
 | --- | --- | --- |
 | Learns from your labelled pairs; the threshold is chosen on whole customers, which stops chaining | ✅ | The project's central finding |
-| Active learning and LLM-assisted labelling | ✅ | The LLM sends data to a third party, so it needs explicit opt-in |
+| Active learning: it picks the pairs worth labelling | ✅ | Essential on sparse records |
 | Country profiles: US, AU, NZ, GB, CA, several per file | ✅ | Phones, dates, emails, postcodes, SSN checks, nicknames |
 | Name variation: nicknames, typos, swapped names, accents, Chinese and Arabic script | ✅ | |
 | Junk and placeholder contacts ignored (test@test.com, 0400 000 000) | ✅ | Bought "gold" numbers kept; placeholder names and addresses opt-in |

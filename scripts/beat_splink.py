@@ -20,6 +20,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import custmatch_validate as V  # noqa: E402
+import jev_labelling  # noqa: E402  (the LLM labelling researched in report chapter 4)
 import splink_datasets_benchmark as B  # noqa: E402
 from custmatch import io, labels, pipeline  # noqa: E402
 
@@ -115,7 +116,7 @@ def evaluate(config, truth, tmp, tag, mix=0.0, jev=False, strategy="uncertainty"
         check = tmp / f"{tag}_check.csv"
         labels.sample(config, 100, check, seed=7)
         fill(check)
-        gate = labels.label(config, 900, check, tmp / f"{tag}_jev.csv", min_accuracy=0.0, max_cost=0.10)
+        gate = jev_labelling.label(config, 900, check, tmp / f"{tag}_jev.csv", min_accuracy=0.0, max_cost=0.10)
         jl = pd.read_csv(tmp / f"{tag}_jev.csv", dtype=str, keep_default_na=False)
         jl.loc[jl.by == "jev", "by"] = "random"      # Jev's pairs are a random draw: they may choose the threshold
         jl.to_csv(tmp / f"{tag}_jev.csv", index=False)

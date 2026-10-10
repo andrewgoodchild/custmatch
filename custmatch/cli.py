@@ -4,11 +4,6 @@
       random candidate pairs, side by side, for you to label (fill `label` with 1 or 0);
       --active picks the pairs the forest is least sure of instead
 
-  custmatch label CONFIG --check to_label.csv --n 5000 --out labels.csv --send-to-openrouter
-      have Jev label N more pairs - only if it labels your checked pairs >= 98% correctly.
-      SENDS RECORDS to OpenRouter / TypeSafe: names, dates of birth, emails, phones, addresses
-      (never SSNs unless "llm_fields" lists them). Needs --send-to-openrouter to proceed.
-
   custmatch run CONFIG --labels labels.csv --out results/ [--previous DIR] [--model DIR]
       clusters.csv, golden_records.csv, review.csv, history.csv, summary.json;
       --previous keeps that run's customer IDs; --model reuses its trained model (no labels)
@@ -56,15 +51,6 @@ def main(argv=None):
                    help="with --active: disagreement also offers pairs blocking missed that the forest calls matches")
     s.add_argument("--mix", type=float, default=0.0,
                    help="with --active: share of each batch drawn at random instead (e.g. 0.5)")
-    lb = sub.add_parser("label", help="label pairs with Jev, gated on your hand labels")
-    lb.add_argument("config")
-    lb.add_argument("--check", required=True, help="hand-labelled pairs (a, b, label)")
-    lb.add_argument("--n", type=int, default=5000)
-    lb.add_argument("--out", required=True)
-    lb.add_argument("--min-accuracy", type=float, default=98.0)
-    lb.add_argument("--max-cost", type=float, default=1.0, help="USD")
-    lb.add_argument("--send-to-openrouter", action="store_true",
-                    help="confirm that customer records may be sent to a third-party API")
     r = sub.add_parser("run", help="match, cluster, households, golden records")
     r.add_argument("config")
     r.add_argument("--labels", help="labelled pairs; optional with --model")
@@ -96,15 +82,6 @@ def main(argv=None):
             k = (labels.sample_active(a.config, a.active, a.n, a.out, a.seed, a.mix, a.strategy) if a.active
                  else labels.sample(a.config, a.n, a.out, a.seed))
             print(f"wrote {k} pairs to {a.out}: fill the label column with 1 (same person) or 0")
-        elif a.cmd == "label":
-            if not a.send_to_openrouter:
-                print("custmatch: `label` sends customer records (names, dates of birth, emails, phones, "
-                      "addresses; not SSNs unless your config's \"llm_fields\" lists them) to OpenRouter "
-                      "and TypeSafe's Jev model. Check that you may share this data, then rerun with "
-                      "--send-to-openrouter. Or label by hand: custmatch sample.", file=sys.stderr)
-                return 2
-            gate = labels.label(a.config, a.n, a.check, a.out, a.min_accuracy, a.max_cost)
-            print(json.dumps(gate, indent=1))
         elif a.cmd == "blocking":
             from .blocking import candidates_for
             from .core import profile_contacts
@@ -137,7 +114,7 @@ def main(argv=None):
                 print("custmatch: run needs --labels (or --model to reuse a trained model)", file=sys.stderr)
                 return 2
             print(json.dumps(pipeline.run(a.config, a.labels, a.out, previous_dir=a.previous, model_dir=a.model), indent=1))
-    except (io.ConfigError, labels.GateFailed, FileNotFoundError) as e:
+    except (io.ConfigError, FileNotFoundError) as e:
         print(f"custmatch: {e}", file=sys.stderr)
         return 2
     return 0

@@ -144,9 +144,9 @@ non-matches are required.
   on sparse records. Actively chosen pairs train the model but never judge the threshold,
   because they are deliberately unrepresentative. The recommended mix: 300 random, then active
   batches up to about 1,000.
-- **LLM labelling** (`custmatch label`) has a language model label more pairs, only if it agrees
-  with your own checked labels at least 98% of the time. It sends records to a third party, so it
-  needs explicit opt-in.
+- **No language model.** custmatch does not use a language model to label: we tried one on synthetic data to see what the
+  hype was about, and dropped it - it added little over active learning with hand labels, and
+  sending customer records to a third party is a security risk (report.md, chapter 4).
 
 Labels are the most important input: with few or wrong labels custmatch's precision becomes
 unreliable, and `summary.json` warns when the labels look weak.
@@ -495,25 +495,6 @@ records, label randomly. Actively chosen pairs are marked `by = active`: `run` t
 them but chooses its threshold only on the random ones, because a threshold judged on hard
 pairs alone misjudges the clusters.
 
-Or let an LLM label most of them. Hand-label a few hundred as a check, then:
-
-```bash
-custmatch label config.json --check to_label.csv --n 5000 --out labels.csv --max-cost 1.0 \
-    --send-to-openrouter
-```
-
-**This sends customer records to a third party** (OpenRouter and TypeSafe): names, dates of
-birth, emails, phones and addresses - never SSNs unless your config's `"llm_fields"` lists
-them. Check you are allowed to share the data before using it; `label` refuses to run without
-`--send-to-openrouter`. If a request fails, the pairs labelled so far are kept.
-
-This first has Jev (TypeSafe's decision model, via OpenRouter; `OPENROUTER_API_KEY` in the
-environment or `.env`) label your checked pairs. **It refuses to go on if Jev gets fewer than
-98% right**, and warns if its precision is under 95%. The report found a forest trained on
-99%-accurate LLM labels lost half a point, and one trained on 91%-accurate labels lost eleven.
-In validation (before rich features), 2,000 Jev labels gated on 300 hand labels cost $0.06 and scored 95.85 clustered
-F1 on all records, 97.34 on people outside the labelled pairs.
-
 ## 3. Run
 
 ```bash
@@ -556,7 +537,7 @@ and name features), whatever the new config says beyond its sources, and placeho
 blanked if the run blanked them. With `"max_cluster"`, a link that would grow a customer past it
 is refused and listed in `refused_links.csv`. `add` does not re-cluster existing customers
 (the `max_cluster` re-cut applies to `run` only). It loads the
-saved model with pickle: only point `--state` at output folders you created (`SECURITY.md`).
+saved model with pickle: only point `--state` at output folders you created ("Security" below).
 
 ## Running it over time
 
@@ -831,8 +812,8 @@ config; use the same key for runs you compare. Recognisably fake values (test@te
 - `custmatch forget erase.csv --state results/ --out results2/` handles an erasure request: the
   records are removed from the customers, the links and the saved state, and the deletion is
   logged by record key only. Delete older output folders yourself.
-- `custmatch label` is the only command that sends data anywhere (see "Label some pairs").
-- `state/` holds the records; only point `custmatch add` at folders you created (`SECURITY.md`).
+- custmatch sends no customer data anywhere.
+- `state/` holds the records; only point `custmatch add` at folders you created ("Security" below).
 
 **Linking between organisations.** When two organisations must match records without either
 seeing the other's - hospitals and registries, agencies, research linkage - that is
@@ -915,7 +896,59 @@ warns below 30.
 - **Fewer than 500 labels**: below 500 was not measured. Single draws at 500, 1,000 and 3,000
   labels scored 97.37, 97.28 and 97.80 on the synthetic file - within the spread between draws -
   and sparse files needed active learning far more than more random labels.
-- **Jev precision under 95%**: its false "same person" labels teach the forest to merge.
+
+## Security
+
+### Customer data
+
+custmatch runs locally and sends no customer data anywhere.
+
+The first run makes one network request that carries no customer data: it downloads the US
+nickname list (carltonnorthern/nicknames, pinned to a commit and checked against its SHA-256)
+into `~/.cache/custmatch` (and, for suspect records, the LDNOOBW word list the same way). To
+avoid them, put the files there yourself ("Install" above).
+
+The outputs (`clusters.csv`, `golden_records.csv`, `links.csv`, `contacts.csv`, `review.csv`,
+`state/`) contain your records. Treat an output folder with the same care as the input files.
+`"hash_fields"` and `"minimal_outputs"` reduce what they hold ("Privacy" above).
+
+### Loading saved state
+
+Three commands load the model saved in an output's `state/` folder with Python's pickle, which
+can run arbitrary code: `custmatch add --state`, `custmatch run --model` and `custmatch explain
+--state`. **Only point them at folders you created**, never at one you received from someone else.
+
+### custmatch-server
+
+The service stores your source records, their history and the matching results in its
+database, and its data directory holds each run's files (including the pickled model - the
+warning above applies to it). Protect both as you would the source systems.
+
+- **Every API route but `/health` needs an API key** (`custmatch-server key create NAME --role
+  ROLE`); keys are stored as SHA-256 hashes and shown once. A `read` key sees personal data:
+  give out the least role that does the job.
+- **`CUSTMATCH_AUTH=off` turns authentication off** - for a local trial only: the server then
+  refuses to listen on anything but 127.0.0.1, refuses four-eyes approval (nobody is identified),
+  and logs a warning.
+- **The server speaks plain HTTP.** Put it behind a TLS-terminating proxy or load balancer. The
+  Compose file publishes the API on 127.0.0.1 only; set `CUSTMATCH_DB_PASSWORD`.
+- **The run's model is a pickle.** The API loads it only from inside `CUSTMATCH_DATA_DIR`, and
+  Compose mounts that read-only into the API; protect write access to it like code.
+- **Four-eyes (`CUSTMATCH_FOUR_EYES=on`)** covers every steward action that changes customers:
+  decisions, merges, splits and revocations wait for a different, named steward.
+- Limits on every list endpoint are capped; the dashboard is served with a content security policy
+  (its script allowed by hash), `X-Frame-Options: DENY` and `nosniff`; responses are `no-store`;
+  decision exports are safe to open in a spreadsheet (formula-like cells are prefixed).
+- The image runs as a non-root user and needs no network at run time (name lists are fetched,
+  checksum-verified, at build).
+- `server/sql/roles.sql` sketches least-privilege database roles for Postgres.
+- Erasure (`custmatch forget`) works on the library's files; the service does not yet erase a
+  person from its database, retained runs and audit log in one operation (on the roadmap).
+
+### Reporting
+
+Please report security problems privately through GitHub's "Report a vulnerability" (Security
+tab of the repository) rather than in a public issue.
 
 ## Glossary
 

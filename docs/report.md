@@ -747,6 +747,17 @@ So LLM labelling is a real saving exactly where the task is already easy for the
 where a supervised matcher is most needed. Measure the LLM's label accuracy on a few hundred of
 your own pairs first: here ~99% was enough and ~91–93% was not.
 
+### Tried in custmatch, and dropped
+
+custmatch once had a `label` command built on this: Jev labelled pairs through OpenRouter, but only
+after labelling a few hundred of your own hand-labelled pairs at least 98% correctly. It was tried
+on synthetic data to see what the hype was about. In validation (before rich features), 2,000 Jev
+labels gated on 300 hand labels cost $0.06 and scored 95.85 clustered F1 on all records, 97.34 on
+people outside the labelled pairs - no better than active learning with hand labels, which keeps
+the data in house. Sending customer records to a third party is a security risk, so the command was
+removed; the code lives on in `scripts/jev_labelling.py` for the scripts that produced these
+numbers.
+
 ---
 
 ## 5. Customer data: fake contacts, households and sparse records
@@ -2362,7 +2373,7 @@ built and later removed when measurement on its own pipeline did not support the
 | Shared and fake contacts are separable without labels (chapter 5) | **Adopted and improved** - contacts are profiled before matching, and household contacts are classified again over *customers* after matching, which raised household-contact precision from 57.9% to 84.5% on the same file |
 | Households as a separate layer, by address, not by closure (chapter 5) | **Adopted**, with fuzzy streets and merges on a shared household contact plus surname (chapter 5, "Households, fake contacts and placeholders") |
 | A transformer, behind a forest veto (chapters 2, 5) | **Built and removed** - the tool's `--ditto` stage declined on customer-style records and needed 12,000 labels to add under a point on historical_50k (chapter 11, "Removed in 0.1.0") |
-| LLM labels instead of hand labels, where they are ~99% right (chapter 4) | **Adopted with a gate** - `custmatch label` labels pairs only if the model gets at least 98% of your checked pairs right, the line this section found between success and failure |
+| LLM labels instead of hand labels, where they are ~99% right (chapter 4) | **Built and removed** - `custmatch label` labelled pairs only after the model got at least 98% of your checked pairs right; tried on synthetic data, it added little over active learning, and sending customer records to a third party is a security risk |
 | A zero-shot LLM as the matcher (chapters 10, 2) | **Not used** - best on hard pairs, worst in the clustering path |
 | Structure-aware clustering (chapter 2) | **Not adopted** - worth about 0.1 on a well-tuned matcher; correlation clustering was tried in the tool and removed (chapter 11, "Removed in 0.1.0") |
 | Blocking sets the ceiling (chapter 3) | **Measured everywhere** - blocking diagnostics before labelling, ceilings beside every benchmark, similarity blocking and split blocks as options; at millions of records blocking is again the main limit (chapter 6, "Larger files") |

@@ -78,6 +78,12 @@ its best link. Over five replay seeds real-time precision rose from 86.60 to 89.
 80.75 to 81.67, better on four of five seeds (`server/replay_test.py --all`, which now writes
 `results/server_replay.json`).
 
+Also removed: LLM labelling (`custmatch label`, and the `"llm_fields"` key). It was tried on
+synthetic data to see what the hype was about, and dropped: it added little over active learning
+with hand labels, and sending customer records to a third party is a security risk. custmatch now
+sends no customer data anywhere, and no longer depends on httpx. The research is in the report
+(chapter 4). SECURITY.md is now the guide's "Security" section.
+
 Also removed, as dead code: the loop that chose among several models (one is fitted now), the
 `"matcher"` field of `summary.json` (always "forest"), refusals of saved runs that used Ditto or
 the Splink feature (no released version made them), and unused variables and imports in the
@@ -118,7 +124,8 @@ the cookie name check to exact names; lsh_blocking with another blocking mode is
 contact safety never falls back to junk; event phones meet records of any configured country; a
 must-link survives every later step; placeholders are found before hashing; Ditto honours
 min_precision. Unknown config keys and a missing name list are reported; the first-run download
-uses certifi; SECURITY.md covers every pickle load and the download; CI adds Python 3.13.
+uses certifi; the security notes (now docs/guide.md "Security") cover every pickle load and the
+download; CI adds Python 3.13.
 
 For contacting people: `"min_precision"` (the most complete threshold meeting a precision
 target), `"contact_confidence"` (contact details only through certain links; `contacts.csv` per
@@ -185,8 +192,6 @@ Fixes from a review of the code, research claims, release readiness and tests:
   `max_cluster` (`refused_links.csv`).
 - The email-domain typo fix no longer rewrites real domains (ge.com, cloud.com) and is the same
   for every file.
-- `custmatch label` needs `--send-to-openrouter` and never sends SSNs by default; failed requests
-  no longer discard labels already paid for.
 - Blocking: splitting an oversized block keeps records without the refining key (short first
   names); `"fixed"` and `"learned"` blocking keep the country keys; junk emails are never
   email-user keys; `custmatch blocking` describes the blocker `run` uses.

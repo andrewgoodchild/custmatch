@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from custmatch import golden, io, labels, models, monitor, stewardship
+from custmatch import golden, io, models, monitor, stewardship
 
 
 # ------------------------------------------------------------------ steward decisions
@@ -141,51 +141,11 @@ def test_single_class_models():
     assert len(models.p_match(OneClass(), np.zeros((0, 1)))) == 0
 
 
-# ------------------------------------------------------------------ LLM labelling, API faked
-def test_api_key_from_environment_or_dotenv(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-    with pytest.raises(RuntimeError, match="OPENROUTER_API_KEY"):
-        labels._api_key()
-    (tmp_path / ".env").write_text("OTHER=1\nOPENROUTER_API_KEY= from-file \n")
-    assert labels._api_key() == "from-file"
-    monkeypatch.setenv("OPENROUTER_API_KEY", "from-env")
-    assert labels._api_key() == "from-env"
-
-
-def test_jev_retries_tolerates_failures_and_stops_at_the_cost_limit(monkeypatch, capsys):
-    import httpx
-    monkeypatch.setenv("OPENROUTER_API_KEY", "test")
-    monkeypatch.setattr(labels.time, "sleep", lambda s: None)
-    calls = {"n": 0}
-
-    def handler(request):
-        calls["n"] += 1
-        a = json.loads(request.content)["state"]["record_1"]["id"]
-        if a == "retry" and calls.setdefault("retried", 0) == 0:
-            calls["retried"] = 1
-            return httpx.Response(429)
-        if a == "broken":
-            return httpx.Response(400)
-        return httpx.Response(200, json={"answers": {"match": {"noul": 0.9}}, "usage": {"cost": 0.01}})
-
-    real = httpx.Client
-    monkeypatch.setattr(httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
-    pairs = [({"id": "ok"}, {"id": "x"}), ({"id": "retry"}, {"id": "x"}), ({"id": "broken"}, {"id": "x"})]
-    p, cost = labels.jev(pairs, max_cost=1.0, workers=1)
-    assert p == [0.9, 0.9, None] and cost == pytest.approx(0.02)
-    assert "1 request(s) failed" in capsys.readouterr().err
-    p, cost = labels.jev(pairs, max_cost=0.0, workers=1)                      # nothing may be spent
-    assert p == [None, None, None] and cost == 0
-
-
 # ------------------------------------------------------------------ the command line
 def test_cli_error_paths(tmp_path, capsys):
     from custmatch import cli
     assert cli.main(["run", "nope.json", "--out", str(tmp_path / "o")]) == 2
     assert "needs --labels" in capsys.readouterr().err
-    assert cli.main(["label", "c.json", "--n", "5", "--check", "x.csv", "--out", "o.csv"]) == 2
-    assert "--send-to-openrouter" in capsys.readouterr().err
     assert cli.main(["add", "missing.json", "--state", str(tmp_path / "none"), "--out", str(tmp_path / "o")]) == 2
     assert cli.main(["forget", "missing.csv", "--state", str(tmp_path / "none"), "--out", str(tmp_path / "o")]) == 2
     assert cli.main(["monitor", str(tmp_path / "none")]) == 2
