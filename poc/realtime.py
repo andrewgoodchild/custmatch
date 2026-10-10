@@ -229,7 +229,6 @@ def main():
         pos = dict(zip(c.source + ":" + c.record_id, c.customer_id))
         keys = io.key(full)
         batch_labels = [pos[k] for k in keys]
-        add_all = json.loads((tmp / "new.json").read_text())
         incremental.add(tmp / "base_run", tmp / "new.json", tmp / "add_all")
         a = pd.read_csv(tmp / "add_all/clusters.csv", dtype=str)
         apos = dict(zip(a.source + ":" + a.record_id, a.customer_id))

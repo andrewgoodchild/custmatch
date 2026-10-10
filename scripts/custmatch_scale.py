@@ -13,20 +13,18 @@ import tempfile
 import time
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import custmatch_validate as V  # noqa: E402
 from custmatch import io, labels, pipeline  # noqa: E402
-from custmatch.core import block, components, features, profile_contacts, looks_fake  # noqa: E402
+from custmatch.core import block, features, profile_contacts, looks_fake  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def scaled(k, tmp):
     """A config over k disjoint copies of the synthetic sources."""
-    srcs = []
     for name in ("crm", "billing"):
         base = pd.read_parquet(ROOT / f"data/customer/source_{name}.parquet").astype(str)
         parts = []
@@ -68,7 +66,6 @@ def main():
             lp = tmp / "labels.csv"
             labels.sample(cfg, 1000, lp, seed=1)
             lab = pd.read_csv(lp, dtype=str, keep_default_na=False)
-            sid = dict(zip(io.key(df), [None] * len(df)))
             gold = {}
             for c in range(k):
                 for key, (s, h) in V.truth().items():

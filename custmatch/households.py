@@ -82,8 +82,6 @@ def profile_by_customer(df, field, customers):
     return {v: (str(c), float(w)) for v, c, w in zip(rec.index, cls, weight)}
 
 
-_TYPES = set(SUFFIX.values()) | {"st", "rd", "ave", "dr", "ct", "cir", "ln", "pl", "blvd", "pkwy", "hwy", "ter",
-                                  "trl", "wy", "sq", "cres", "cl", "pde", "tce", "gr", "cct"}
 _DIRECTIONS = {"n", "s", "e", "w", "ne", "nw", "se", "sw"}
 
 

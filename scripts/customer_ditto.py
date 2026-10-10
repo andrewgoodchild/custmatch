@@ -125,7 +125,6 @@ def golden():
     Golden records built from the test records under three clusterings - the forest, forest
     veto then Ditto (each at its picked threshold from `evaluate`), and perfect linkage - and
     scored against pseudopeople's noise-free truth with golden_record.py's own functions."""
-    import pandas as pd
     from golden_record import FIELDS, build_golden, score, truth_table
     P = prepare(aware=True)
     df, pairs, X, y, te, in_train = P["df"], P["pairs"], P["X"], P["y"], P["te"], P["in_train"]

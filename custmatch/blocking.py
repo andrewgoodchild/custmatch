@@ -440,8 +440,7 @@ def saved_run_large_blocks(cfg, report, predict, th, pairs):
     skipped = report.pop("_skipped", [])
     if not (large_block_check_on(cfg) and skipped):
         return pairs
-    extra, _ = check_large_blocks(skipped, predict, th, budget=max(1_000_000, len(pairs)),
-                                  share=float(cfg.get("_large_block_share", LARGE_BLOCK_MATCH_SHARE)))
+    extra, _ = check_large_blocks(skipped, predict, th, budget=max(1_000_000, len(pairs)))
     return np.unique(np.vstack([pairs, extra]), axis=0).astype(np.int32) if len(extra) else pairs
 
 

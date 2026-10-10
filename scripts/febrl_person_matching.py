@@ -13,7 +13,6 @@ import warnings
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 import recordlinkage as rl
 from recordlinkage.datasets import load_febrl3, load_febrl4
 from sklearn.ensemble import RandomForestClassifier

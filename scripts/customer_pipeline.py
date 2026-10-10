@@ -80,7 +80,6 @@ def run(aware=True):
 
     sweep = []
     for th in THRESHOLDS:
-        keep_te = te & (prob > th)
         labels = components(n, pairs, te & (prob > th))
         mask = ~in_train
         sweep.append({

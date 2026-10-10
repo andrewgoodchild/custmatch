@@ -105,14 +105,12 @@ def main():
                             continue
                         t0 = time.time()
                         out = tmp / f"{ds}_{m}_{lt}_{seed}"
-                        summ = pipeline.run(cp, lp, out, log=lambda *_: None)
+                        pipeline.run(cp, lp, out, log=lambda *_: None)
                         c = pd.read_csv(out / "clusters.csv", dtype=str)
                         t = np.array([truth[f"{s}:{r}"] for s, r in zip(c.source, c.record_id)])
                         f1 = B.clustered_f1(c.customer_id.to_numpy(), t)["f1"]
                         res.setdefault(ds, {}).setdefault(name_of[m], {})[key] = {
-                            "f1": f1, "seconds": round(time.time() - t0, 1),
-                            **({"chose": summ["matcher_model"], "estimates": summ["matcher_model_estimates"]}
-                               if m == "auto" else {})}
+                            "f1": f1, "seconds": round(time.time() - t0, 1)}
                         print(f"{ds:15s} {name_of[m]:9s} {lt:15s} seed {seed}  clustered F1 {f1:6.2f}  "
                               f"{time.time() - t0:6.1f}s", flush=True)
                         OUT.write_text(json.dumps(res, indent=1))

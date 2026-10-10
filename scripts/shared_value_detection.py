@@ -14,7 +14,6 @@ Also injects synthetic fake emails/phones into FEBRL, since neither public datas
 fields, to check the detector fires on the real thing.
 """
 import json
-from collections import defaultdict
 from pathlib import Path
 
 import numpy as np

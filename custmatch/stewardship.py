@@ -166,7 +166,7 @@ def highest_issued(out_dir):
 
 def join_must(labels, must):
     """Labels with every must-link pair in one customer: a steward's "same" holds after the steps
-    that can split customers (the ambiguity rule, correlation clustering, the size re-cut)."""
+    that can split customers (the size re-cut)."""
     if not len(must):
         return labels
     labels = labels.copy()

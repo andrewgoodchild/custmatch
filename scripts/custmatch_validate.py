@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from custmatch import io, labels, pipeline
+from custmatch import labels, pipeline
 from custmatch.core import partition_scores
 
 ROOT = Path(__file__).resolve().parents[1]

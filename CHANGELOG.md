@@ -78,6 +78,11 @@ its best link. Over five replay seeds real-time precision rose from 86.21 to 89.
 81.51 to 82.51, better on every seed (`server/replay_test.py --all`, which now writes
 `results/server_replay.json`).
 
+Also removed, as dead code: the loop that chose among several models (one is fitted now), the
+`"matcher"` field of `summary.json` (always "forest"), refusals of saved runs that used Ditto or
+the Splink feature (no released version made them), and unused variables and imports in the
+research scripts.
+
 Dependencies: duckdb, jellyfish and kuzu are gone. The opt-in `"blocking": "fixed"/"learned"`
 modes pair records in numpy instead of a DuckDB self-join (identical pairs, about 2 s slower at a
 million records) and use custmatch's own Soundex (identical to jellyfish's on every Latin-script

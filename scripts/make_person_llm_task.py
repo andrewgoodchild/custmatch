@@ -9,7 +9,6 @@ import json
 import random
 from pathlib import Path
 
-import numpy as np
 from rapidfuzz.distance import JaroWinkler
 
 ROOT = Path(__file__).resolve().parents[1]

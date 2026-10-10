@@ -345,12 +345,6 @@ def test_incremental_add_treats_existing_records_as_updates_and_refuses_ditto_st
     assert s["updated_records"] == len(before) and s["new_records"] == 0 and len(after) == len(before)
     both = before.merge(after, on=["source", "record_id"], suffixes=("", "_after"))
     assert (both.customer_id == both.customer_id_after).mean() > 0.97, "unchanged records moved customers"
-    import pickle
-    state = tmp / "incd" / "state" / "model.pkl"
-    m = pickle.loads(state.read_bytes())
-    state.write_bytes(pickle.dumps(m | {"matcher": "forest_veto_then_ditto"}))
-    with pytest.raises(io.ConfigError, match="Ditto"):
-        incremental.add(tmp / "incd", tmp / "config.json", tmp / "incd3")
 
 
 # ------------------------------------------------------------------------------ schema extras
@@ -445,10 +439,7 @@ def test_match_weight_ranks_matches_without_labels_and_reloads(world):
 
 
 def test_match_weight_feature_run_add_and_explain(world):
-    """With "match_weight_feature" the saved model scores new pairs in `add` and in `explain`;
-    a saved run that used the removed Splink feature is refused with a clear message."""
-    import pickle
-
+    """With "match_weight_feature" the saved model scores new pairs in `add` and in `explain`."""
     from custmatch import explain, incremental
     tmp, truth, _ = world
     _split(tmp)
@@ -468,11 +459,6 @@ def test_match_weight_feature_run_add_and_explain(world):
     assert partition_scores(after.customer_id.to_numpy(), pid, float(np.sum(sizes * (sizes - 1) / 2)))["f1"] > 95
     links = pd.read_csv(tmp / "out_mw2" / "links.csv")
     assert explain.why(tmp / "out_mw2", links.a[0], links.b[0])["score"] > 0
-    state = next((tmp / "out_mw").rglob("model.pkl"))
-    m = pickle.loads(state.read_bytes())
-    state.write_bytes(pickle.dumps(m | {"splink_model": "{}"}))
-    with pytest.raises(io.ConfigError, match="Splink feature"):
-        incremental.add(tmp / "out_mw", tmp / "new_mw.json", tmp / "out_mw3")
 
 
 

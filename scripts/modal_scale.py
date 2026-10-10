@@ -69,7 +69,6 @@ def main(only: str = ""):
     for name, out in run.starmap([(n, *JOBS[n]) for n in names]):
         res[name] = out
         OUT.write_text(json.dumps(res, indent=1, default=float))
-        r = out.get("result", {})
         print(f"=== {name}: {'FAILED' if 'failed' in out else 'ok'}  wall {out['wall_seconds']} s  "
               f"peak {out['peak_memory_gb']} GB", flush=True)
         print("\n".join(out["log_tail"][-4:]), flush=True)

@@ -37,7 +37,7 @@ ADD_OPTIONS = ("twin_guard", "unique_sources", "contact_confidence", "cookie_max
                "source_priority", "household_postcode_join", "trusted_ids", "trusted_max")
 
 
-def save_state(out_dir, df, customers, forest, threshold, matcher, cfg, rules=None, match_weight_model=None,
+def save_state(out_dir, df, customers, forest, threshold, cfg, rules=None, match_weight_model=None,
                matcher_model="forest", links=None):
     """links: DataFrame a, b, score of the accepted links (record keys) - what `add` needs to
     re-split a customer when records are deleted or changed."""
@@ -45,8 +45,7 @@ def save_state(out_dir, df, customers, forest, threshold, matcher, cfg, rules=No
     d.mkdir(parents=True, exist_ok=True)
     df.assign(_customer=customers).to_parquet(d / "records.parquet", index=False)
     with open(d / "model.pkl", "wb") as f:
-        pickle.dump({"forest": forest, "threshold": float(threshold), "matcher": matcher,
-                     "rules": rules, "match_weight_model": match_weight_model, "matcher_model": matcher_model}, f)
+        pickle.dump({"forest": forest, "threshold": float(threshold), "rules": rules, "match_weight_model": match_weight_model, "matcher_model": matcher_model}, f)
     (d / "config.json").write_text(json.dumps(cfg))
     if links is not None:
         links.to_parquet(d / "links.parquet", index=False)
@@ -81,12 +80,6 @@ def add(state_dir, new_config, out_dir, delete=None):
     if not state.exists():
         raise io.ConfigError(f"no saved state in {state_dir}: run `custmatch run` there first")
     model = load_model(state)
-    if model.get("splink_model") or json.loads((state / "config.json").read_text()).get("splink_feature"):
-        raise io.ConfigError("the saved run used the Splink feature, which this version no longer has - "
-                             "rerun `custmatch run` over all records (\"match_weight_feature\" replaces it)")
-    if model["matcher"] != "forest":
-        raise io.ConfigError("the saved run used Ditto, which this version no longer has - "
-                             "rerun `custmatch run` over all records instead")
     old = pd.read_parquet(state / "records.parquet")
     cfg = json.loads((state / "config.json").read_text())
     # the new records are read with the SAVED run's settings - country normalisation, extra
@@ -292,7 +285,7 @@ def add(state_dir, new_config, out_dir, delete=None):
     if not cfg.get("minimal_outputs"):
         pd.DataFrame([{"customer_id": c, **v} for c, v in golden.items()]).sort_values(
             "customer_id").to_csv(out / "golden_records.csv", index=False)
-    save_state(out, df, customer, model["forest"], th, "forest", cfg, model.get("rules"),
+    save_state(out, df, customer, model["forest"], th, cfg, model.get("rules"),
                model.get("match_weight_model"), model.get("matcher_model", "forest"), all_links[same])
     summary = {"existing_records": n_old, "new_records": n - n_old - len(updated),
                "updated_records": len(updated), "deleted_records": len(deleted),

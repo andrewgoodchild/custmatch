@@ -12,11 +12,9 @@ inside a few hundred MB.
 """
 import json
 import warnings
-from itertools import combinations
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 from rapidfuzz.distance import JaroWinkler, Levenshtein
 from sklearn.ensemble import RandomForestClassifier
 

@@ -231,8 +231,6 @@ def run(config_path, labels_path, out_dir, seed=0, log=print, model_dir=None, pr
     if model_dir is not None:
         from .models import load_model
         saved = load_model(Path(model_dir) / incremental.STATE)
-        if saved["matcher"] != "forest":
-            raise io.ConfigError("--model: the saved run used Ditto, which this version no longer has; rerun with labels")
     if labels_path is not None:
         li, lj, ly, active = read_labels(labels_path, df, with_active=True)
     else:
@@ -279,34 +277,28 @@ def run(config_path, labels_path, out_dir, seed=0, log=print, model_dir=None, pr
         prob = p_match(final, X_cand)
         # the coherence check scores pairs inside predicted customers, most of which were never
         # candidates; the match weight scores any pair, so the full model judges them
-        judge = final
 
         def predict(p):
             X = features(df, p, profiles, **fopts)
             if weight_scorer is not None:
                 X = np.column_stack([X, weight_scorer.weights(p)])
-            return p_match(judge, X)
+            return p_match(final, X)
         th, held_out = choose_threshold(n, pairs, lab_pairs, ly, fold_scores, THRESHOLDS,
                                         coherence=lambda t: cluster_coherence(n, pairs, prob, t, predict, seed),
                                         min_precision=cfg.get("min_precision"),
                                         rule=cfg.get("threshold_rule", "middle"))
         return {"final": final, "prob": prob, "predict": predict, "th": th, "held_out": held_out}
 
-    names = [cfg.get("matcher_model", "forest")]
-    if saved is not None:
-        names = []                                # the saved model is reused, not refitted
-    else:
+    if saved is None:                             # the saved model is reused, not refitted
+        model_choice = cfg.get("matcher_model", "forest")
         try:
-            factory(cfg, seed)
+            make = factory(cfg, seed)
         except ValueError as e:                   # an unknown or removed model: say so before fitting
             raise io.ConfigError(str(e)) from None
-    fits, model_choice = {}, None
-    for name in names:
-        fits[name] = fit_matcher(factory(cfg | {"matcher_model": name}, seed))
-        if model_choice is None or fits[name]["held_out"]["f1"] > fits[model_choice]["held_out"]["f1"]:
-            model_choice = name
-        stage(f"{name}: cross-fitted clustered F1 {fits[name]['held_out']['f1']}")
-    if saved is not None:
+        fit = fit_matcher(make)
+        stage(f"{model_choice}: cross-fitted clustered F1 {fit['held_out']['f1']}")
+        final_forest, prob, predict, th, held_out = (fit[k] for k in ("final", "prob", "predict", "th", "held_out"))
+    else:
         final_forest, th = saved["forest"], float(saved["threshold"])
         model_choice = saved.get("matcher_model", "forest")
         prob = p_match(final_forest, X_cand)
@@ -317,17 +309,13 @@ def run(config_path, labels_path, out_dir, seed=0, log=print, model_dir=None, pr
                 X = np.column_stack([X, weight_scorer.weights(p)])
             return p_match(final_forest, X)
         held_out = {}
-    else:
-        chosen = fits[model_choice]
-        final_forest, prob, predict, th, held_out = (chosen[k] for k in ("final", "prob", "predict", "th", "held_out"))
 
     stage("threshold (clustered, in-cluster precision check)")
-    matcher, score = "forest", prob
+    score = prob
     skipped = block_report.pop("_skipped", [])
     if blocking.large_block_check_on(cfg) and skipped:
         # oversized blocks that are one real entity (an organisation) are compared after all
-        extra, rows = blocking.check_large_blocks(skipped, predict, th, budget=max(1_000_000, len(pairs)), seed=seed,
-                                                  share=float(cfg.get("_large_block_share", blocking.LARGE_BLOCK_MATCH_SHARE)))
+        extra, rows = blocking.check_large_blocks(skipped, predict, th, budget=max(1_000_000, len(pairs)), seed=seed)
         if len(extra):
             have = pairs[:, 0].astype(np.int64) * n + pairs[:, 1]
             extra = extra[~np.isin(extra[:, 0].astype(np.int64) * n + extra[:, 1], have)]
@@ -340,7 +328,6 @@ def run(config_path, labels_path, out_dir, seed=0, log=print, model_dir=None, pr
         block_report["large_blocks_checked"] = rows
         block_report["large_block_pairs_added"] = int(len(extra))
         stage(f"large blocks checked: {sum(r['kept'] for r in rows)} of {len(rows)} kept, {len(extra):,} pairs added")
-    stage("matcher chosen")
     # decisions people made, and identifiers that settle a match, override the model
     keys = io.key(df)
     must, cannot = stewardship.load_overrides(cfg, Path(config_path).parent, keys)
@@ -442,7 +429,7 @@ def run(config_path, labels_path, out_dir, seed=0, log=print, model_dir=None, pr
     state_links = pd.DataFrame({"a": keys[pairs[linked, 0]], "b": keys[pairs[linked, 1]],
                                 "score": score[linked].astype(float)})
     same_customer = cust_id[pairs[linked, 0]] == cust_id[pairs[linked, 1]]
-    incremental.save_state(out, df, cust_id, final_forest, th, matcher, cfg, rules,
+    incremental.save_state(out, df, cust_id, final_forest, th, cfg, rules,
                            match_weight_model=weight_scorer.model_json if weight_scorer is not None else None,
                            matcher_model=model_choice, links=state_links[same_customer])
     if cfg.get("minimal_outputs") or cfg.get("hash_fields"):
@@ -472,7 +459,6 @@ def run(config_path, labels_path, out_dir, seed=0, log=print, model_dir=None, pr
         "candidate_pairs": int(len(pairs)), "hub_blocks_skipped": int(hubs),
         "labelled_pairs": {"total": int(len(ly)), "matches": int(ly.sum()),
                            "active": int(active.sum())},
-        "matcher": matcher,
         "matcher_model": model_choice,
         "model_reused_from": str(model_dir) if model_dir is not None else None,
         "overrides": {"must_link": int(len(must)), "cannot_link": int(len(cannot)),

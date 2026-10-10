@@ -29,7 +29,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from custmatch import incremental, io, labels, pipeline  # noqa: E402
+from custmatch import incremental, labels, pipeline  # noqa: E402
 from custmatch.core import partition_scores  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -106,7 +106,6 @@ def partners(clusters):
 def run_method(name, spec, frames, keys_order, all_labels, truth, tmp, seed, model_dir=None):
     batches = np.array_split(np.array(keys_order), STEPS)
     arrived = set()
-    history = defaultdict(list)            # key -> list of partner sets over the steps (restricted later)
     snapshots, id_maps = [], []
     state = None
     fixed = model_dir if spec.get("_fixed") else None
