@@ -374,9 +374,9 @@ class Matcher:
         None. A record joined the customer of its best link, so one strong link to one record of
         a customer could chain in another person; scored against the customer's records (up to
         COHERENCE_SAMPLE), it must match at least `coherence` of them. Over five replay seeds this
-        lifted real-time precision 86.2 -> 89.9 for recall 77.4 -> 76.3, F1 81.5 -> 82.5, better
-        on every seed. A two-record customer still joins on one of its two records: requiring
-        more than half cost too much recall (F1 80.3), as did a mean-score rule and a veto on
+        lifted real-time precision 86.6 -> 90.0 for recall 75.7 -> 74.8, F1 80.8 -> 81.7, better
+        on four of five seeds. A two-record customer still joins on one of its two records:
+        requiring more than half cost too much recall (F1 79.4), as did a mean-score rule and a veto on
         any clear non-match (server/replay_test.py --all)."""
         members = self._members(customer)
         if len(members) < 2:

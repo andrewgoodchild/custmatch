@@ -8,25 +8,25 @@
    "rounds": [
     {
      "round": 0,
-     "f1": 77.73,
-     "review_queue": 164,
-     "decided": 164
+     "f1": 81.49,
+     "review_queue": 120,
+     "decided": 120
     },
     {
      "round": 1,
-     "f1": 83.46,
+     "f1": 86.09,
      "review_queue": 0,
      "decided": 0
     },
     {
      "round": 2,
-     "f1": 83.46,
-     "review_queue": 2,
-     "decided": 2
+     "f1": 86.09,
+     "review_queue": 5,
+     "decided": 5
     },
     {
      "round": 3,
-     "f1": 83.75,
+     "f1": 86.09,
      "review_queue": 0
     }
    ]
@@ -37,84 +37,84 @@
    "rounds": [
     {
      "round": 0,
-     "f1": 77.73,
-     "review_queue": 164,
-     "decided": 164
+     "f1": 81.49,
+     "review_queue": 120,
+     "decided": 120
     },
     {
      "round": 1,
-     "f1": 86.62,
-     "review_queue": 51,
-     "decided": 51
-    },
-    {
-     "round": 2,
-     "f1": 88.17,
-     "review_queue": 18,
-     "decided": 18
-    },
-    {
-     "round": 3,
-     "f1": 88.81,
-     "review_queue": 7
-    }
-   ]
-  },
-  {
-   "seed": 1,
-   "decisions_train_the_model": false,
-   "rounds": [
-    {
-     "round": 0,
-     "f1": 81.64,
-     "review_queue": 116,
-     "decided": 116
-    },
-    {
-     "round": 1,
-     "f1": 84.74,
-     "review_queue": 0,
-     "decided": 0
-    },
-    {
-     "round": 2,
-     "f1": 84.74,
-     "review_queue": 1,
-     "decided": 1
-    },
-    {
-     "round": 3,
-     "f1": 84.94,
-     "review_queue": 0
-    }
-   ]
-  },
-  {
-   "seed": 1,
-   "decisions_train_the_model": true,
-   "rounds": [
-    {
-     "round": 0,
-     "f1": 81.64,
-     "review_queue": 116,
-     "decided": 116
-    },
-    {
-     "round": 1,
-     "f1": 86.2,
+     "f1": 85.96,
      "review_queue": 31,
      "decided": 31
     },
     {
      "round": 2,
-     "f1": 86.59,
-     "review_queue": 72,
-     "decided": 72
+     "f1": 87.03,
+     "review_queue": 14,
+     "decided": 14
     },
     {
      "round": 3,
-     "f1": 88.41,
-     "review_queue": 8
+     "f1": 87.7,
+     "review_queue": 18
+    }
+   ]
+  },
+  {
+   "seed": 1,
+   "decisions_train_the_model": false,
+   "rounds": [
+    {
+     "round": 0,
+     "f1": 77.85,
+     "review_queue": 138,
+     "decided": 138
+    },
+    {
+     "round": 1,
+     "f1": 81.56,
+     "review_queue": 0,
+     "decided": 0
+    },
+    {
+     "round": 2,
+     "f1": 81.56,
+     "review_queue": 0,
+     "decided": 0
+    },
+    {
+     "round": 3,
+     "f1": 81.56,
+     "review_queue": 0
+    }
+   ]
+  },
+  {
+   "seed": 1,
+   "decisions_train_the_model": true,
+   "rounds": [
+    {
+     "round": 0,
+     "f1": 77.85,
+     "review_queue": 138,
+     "decided": 138
+    },
+    {
+     "round": 1,
+     "f1": 82.55,
+     "review_queue": 30,
+     "decided": 30
+    },
+    {
+     "round": 2,
+     "f1": 85.04,
+     "review_queue": 95,
+     "decided": 95
+    },
+    {
+     "round": 3,
+     "f1": 88.94,
+     "review_queue": 6
     }
    ]
   },
@@ -124,25 +124,25 @@
    "rounds": [
     {
      "round": 0,
-     "f1": 79.19,
-     "review_queue": 157,
-     "decided": 157
+     "f1": 80.79,
+     "review_queue": 173,
+     "decided": 173
     },
     {
      "round": 1,
-     "f1": 83.65,
+     "f1": 86.08,
      "review_queue": 0,
      "decided": 0
     },
     {
      "round": 2,
-     "f1": 83.65,
-     "review_queue": 1,
-     "decided": 1
+     "f1": 86.08,
+     "review_queue": 0,
+     "decided": 0
     },
     {
      "round": 3,
-     "f1": 83.65,
+     "f1": 86.08,
      "review_queue": 0
     }
    ]
@@ -153,40 +153,40 @@
    "rounds": [
     {
      "round": 0,
-     "f1": 79.19,
-     "review_queue": 157,
-     "decided": 157
+     "f1": 80.79,
+     "review_queue": 173,
+     "decided": 173
     },
     {
      "round": 1,
-     "f1": 84.35,
-     "review_queue": 42,
-     "decided": 42
+     "f1": 86.27,
+     "review_queue": 25,
+     "decided": 25
     },
     {
      "round": 2,
-     "f1": 85.7,
-     "review_queue": 69,
-     "decided": 69
+     "f1": 87.14,
+     "review_queue": 13,
+     "decided": 13
     },
     {
      "round": 3,
-     "f1": 89.25,
-     "review_queue": 10
+     "f1": 87.65,
+     "review_queue": 11
     }
    ]
   }
  ],
  "mean_f1_by_round_override_only": [
-  79.52,
-  83.95,
-  83.95,
-  84.11
+  80.04,
+  84.58,
+  84.58,
+  84.58
  ],
  "mean_f1_by_round_learn": [
-  79.52,
-  85.72,
-  86.82,
-  88.82
+  80.04,
+  84.93,
+  86.4,
+  88.1
  ]
 }

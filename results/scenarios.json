@@ -6,7 +6,41 @@
    {
     "seed": 1,
     "labels": 1500,
-    "background_f1": 98.37,
+    "background_f1": 96.74,
+    "threshold": 0.4,
+    "scenarios": {
+     "accents": 100.0,
+     "apartment_forms": 100.0,
+     "common_name_strangers": 100.0,
+     "dob_day_month_swapped": 100.0,
+     "fake_mobile_many_emails": 100.0,
+     "father_son_same_name": 100.0,
+     "gmail_variants": 100.0,
+     "gold_number": 100.0,
+     "hyphenated": 100.0,
+     "initial_only": 100.0,
+     "junk_contacts": 100.0,
+     "married_name": 100.0,
+     "moved": 100.0,
+     "name_swapped": 100.0,
+     "nickname": 100.0,
+     "no_chaining": 100.0,
+     "no_surname_email": 100.0,
+     "phone_formats": 100.0,
+     "punctuation_case": 100.0,
+     "reissued_phone": 100.0,
+     "roommates": 100.0,
+     "siblings_same_initial": 100.0,
+     "sparse_pair": 100.0,
+     "spouses_shared_contacts": 100.0,
+     "twins": 0.0,
+     "typo_first": 100.0
+    }
+   },
+   {
+    "seed": 2,
+    "labels": 1500,
+    "background_f1": 98.3,
     "threshold": 0.6,
     "scenarios": {
      "accents": 100.0,
@@ -25,41 +59,7 @@
      "name_swapped": 100.0,
      "nickname": 100.0,
      "no_chaining": 100.0,
-     "no_surname_email": 90.0,
-     "phone_formats": 100.0,
-     "punctuation_case": 100.0,
-     "reissued_phone": 100.0,
-     "roommates": 100.0,
-     "siblings_same_initial": 100.0,
-     "sparse_pair": 100.0,
-     "spouses_shared_contacts": 100.0,
-     "twins": 0.0,
-     "typo_first": 100.0
-    }
-   },
-   {
-    "seed": 2,
-    "labels": 1500,
-    "background_f1": 97.58,
-    "threshold": 0.65,
-    "scenarios": {
-     "accents": 100.0,
-     "apartment_forms": 100.0,
-     "common_name_strangers": 100.0,
-     "dob_day_month_swapped": 100.0,
-     "fake_mobile_many_emails": 100.0,
-     "father_son_same_name": 100.0,
-     "gmail_variants": 100.0,
-     "gold_number": 100.0,
-     "hyphenated": 100.0,
-     "initial_only": 100.0,
-     "junk_contacts": 100.0,
-     "married_name": 100.0,
-     "moved": 100.0,
-     "name_swapped": 100.0,
-     "nickname": 100.0,
-     "no_chaining": 100.0,
-     "no_surname_email": 60.0,
+     "no_surname_email": 100.0,
      "phone_formats": 100.0,
      "punctuation_case": 100.0,
      "reissued_phone": 100.0,
@@ -74,8 +74,8 @@
    {
     "seed": 3,
     "labels": 1500,
-    "background_f1": 98.41,
-    "threshold": 0.45,
+    "background_f1": 98.55,
+    "threshold": 0.6,
     "scenarios": {
      "accents": 100.0,
      "apartment_forms": 100.0,
@@ -150,7 +150,7 @@
    "no_surname_email": {
     "description": "One record has only a first name and email (a web sign-up)",
     "expected": "same",
-    "passed_pct": 83.3
+    "passed_pct": 100.0
    },
    "initial_only": {
     "description": "First initial only, with the same email",
@@ -238,14 +238,48 @@
     "passed_pct": 100.0
    }
   },
-  "background_f1": 98.12
+  "background_f1": 97.86
  },
  "twin_guard": {
   "runs": [
    {
     "seed": 1,
     "labels": 1500,
-    "background_f1": 98.17,
+    "background_f1": 96.54,
+    "threshold": 0.4,
+    "scenarios": {
+     "accents": 100.0,
+     "apartment_forms": 100.0,
+     "common_name_strangers": 100.0,
+     "dob_day_month_swapped": 100.0,
+     "fake_mobile_many_emails": 100.0,
+     "father_son_same_name": 100.0,
+     "gmail_variants": 100.0,
+     "gold_number": 100.0,
+     "hyphenated": 100.0,
+     "initial_only": 100.0,
+     "junk_contacts": 100.0,
+     "married_name": 100.0,
+     "moved": 100.0,
+     "name_swapped": 100.0,
+     "nickname": 100.0,
+     "no_chaining": 100.0,
+     "no_surname_email": 100.0,
+     "phone_formats": 100.0,
+     "punctuation_case": 100.0,
+     "reissued_phone": 100.0,
+     "roommates": 100.0,
+     "siblings_same_initial": 100.0,
+     "sparse_pair": 100.0,
+     "spouses_shared_contacts": 100.0,
+     "twins": 100.0,
+     "typo_first": 100.0
+    }
+   },
+   {
+    "seed": 2,
+    "labels": 1500,
+    "background_f1": 98.09,
     "threshold": 0.6,
     "scenarios": {
      "accents": 100.0,
@@ -264,41 +298,7 @@
      "name_swapped": 100.0,
      "nickname": 100.0,
      "no_chaining": 100.0,
-     "no_surname_email": 90.0,
-     "phone_formats": 100.0,
-     "punctuation_case": 100.0,
-     "reissued_phone": 100.0,
-     "roommates": 100.0,
-     "siblings_same_initial": 100.0,
-     "sparse_pair": 100.0,
-     "spouses_shared_contacts": 100.0,
-     "twins": 100.0,
-     "typo_first": 100.0
-    }
-   },
-   {
-    "seed": 2,
-    "labels": 1500,
-    "background_f1": 97.38,
-    "threshold": 0.65,
-    "scenarios": {
-     "accents": 100.0,
-     "apartment_forms": 100.0,
-     "common_name_strangers": 100.0,
-     "dob_day_month_swapped": 100.0,
-     "fake_mobile_many_emails": 100.0,
-     "father_son_same_name": 100.0,
-     "gmail_variants": 100.0,
-     "gold_number": 100.0,
-     "hyphenated": 100.0,
-     "initial_only": 100.0,
-     "junk_contacts": 100.0,
-     "married_name": 100.0,
-     "moved": 100.0,
-     "name_swapped": 100.0,
-     "nickname": 100.0,
-     "no_chaining": 100.0,
-     "no_surname_email": 60.0,
+     "no_surname_email": 100.0,
      "phone_formats": 100.0,
      "punctuation_case": 100.0,
      "reissued_phone": 100.0,
@@ -313,8 +313,8 @@
    {
     "seed": 3,
     "labels": 1500,
-    "background_f1": 98.2,
-    "threshold": 0.45,
+    "background_f1": 98.34,
+    "threshold": 0.6,
     "scenarios": {
      "accents": 100.0,
      "apartment_forms": 100.0,
@@ -389,7 +389,7 @@
    "no_surname_email": {
     "description": "One record has only a first name and email (a web sign-up)",
     "expected": "same",
-    "passed_pct": 83.3
+    "passed_pct": 100.0
    },
    "initial_only": {
     "description": "First initial only, with the same email",
@@ -477,7 +477,7 @@
     "passed_pct": 100.0
    }
   },
-  "background_f1": 97.92
+  "background_f1": 97.66
  },
  "missing_as_unknown": {
   "runs": [
@@ -707,8 +707,8 @@
    {
     "seed": 1,
     "labels": 1500,
-    "background_f1": 99.53,
-    "threshold": 0.65,
+    "background_f1": 99.19,
+    "threshold": 0.5,
     "scenarios": {
      "accents": 100.0,
      "apartment_forms": 100.0,
@@ -741,8 +741,8 @@
    {
     "seed": 2,
     "labels": 1500,
-    "background_f1": 99.31,
-    "threshold": 0.5,
+    "background_f1": 99.62,
+    "threshold": 0.55,
     "scenarios": {
      "accents": 100.0,
      "apartment_forms": 100.0,
@@ -775,8 +775,8 @@
    {
     "seed": 3,
     "labels": 1500,
-    "background_f1": 99.33,
-    "threshold": 0.5,
+    "background_f1": 99.51,
+    "threshold": 0.65,
     "scenarios": {
      "accents": 100.0,
      "apartment_forms": 100.0,
@@ -939,15 +939,15 @@
     "passed_pct": 100.0
    }
   },
-  "background_f1": 99.39
+  "background_f1": 99.44
  },
  "twin_guard_active": {
   "runs": [
    {
     "seed": 1,
     "labels": 1500,
-    "background_f1": 99.33,
-    "threshold": 0.65,
+    "background_f1": 98.99,
+    "threshold": 0.5,
     "scenarios": {
      "accents": 100.0,
      "apartment_forms": 100.0,
@@ -980,8 +980,8 @@
    {
     "seed": 2,
     "labels": 1500,
-    "background_f1": 99.1,
-    "threshold": 0.5,
+    "background_f1": 99.42,
+    "threshold": 0.55,
     "scenarios": {
      "accents": 100.0,
      "apartment_forms": 100.0,
@@ -1014,8 +1014,8 @@
    {
     "seed": 3,
     "labels": 1500,
-    "background_f1": 99.13,
-    "threshold": 0.5,
+    "background_f1": 99.3,
+    "threshold": 0.65,
     "scenarios": {
      "accents": 100.0,
      "apartment_forms": 100.0,
@@ -1178,7 +1178,7 @@
     "passed_pct": 100.0
    }
   },
-  "background_f1": 99.19
+  "background_f1": 99.24
  },
  "twin_guard_missing_as_unknown": {
   "runs": [

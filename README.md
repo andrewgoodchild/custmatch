@@ -59,6 +59,10 @@ golden records ◄─ households ◄─ customers ◄─ threshold chosen on who
 | :---: | :---: | :---: | :---: |
 | **31 minutes** on one 16-core machine, **96.89** clustered F1 | **71 seconds** on a laptop, **97.99** clustered F1 | **97.3** clustered F1, against Splink's 84.4 | **+0.41** F1 on average, **+1.8** on sparse records |
 
+<sub>The two sizes ran on different machines: per record the laptop was about 2 to 2.6 times faster than
+the cloud machine. On one machine, time per million records rose by about a quarter from 2 to
+10 million, most of it in the household and golden-record stage.</sub>
+
 **Where it is stronger**
 
 - **Messy customer data.** Placeholder, shared and household contacts are recognised, not
@@ -69,6 +73,9 @@ golden records ◄─ households ◄─ customers ◄─ threshold chosen on who
   ten million, on one machine. dedupe, about as accurate on 20,134 records (97.75), took 499
   seconds and 8.5 GB there against custmatch's 5.4 seconds and 0.35 GB, so a million records was
   out of reach on the same 16 GB laptop.
+- **Modest memory.** A million records peak at 3.64 GB on a laptop (Splink: 5.96 GB); ten million
+  at 34.0 GB, about 3.4 GB per million, so a 16 GB laptop holds about four million. dedupe
+  needed 8.5 GB for 20,134 records.
 - **An ensemble for hard files.** `"matcher_model": "forest_catboost"` averages the random forest
   with CatBoost: +0.41 clustered F1 on average over six datasets, +1.3 on dense genealogy records
   and +1.8 on sparse sign-ups, never more than 0.03 behind on any dataset, for runs about 30%
@@ -78,25 +85,11 @@ golden records ◄─ households ◄─ customers ◄─ threshold chosen on who
 (21.6 seconds at a million records); on clean records with names and places only, the tools are
 close.
 
-On a synthetic two-source customer file it reaches **97.3 clustered F1 from 1,000 labelled pairs**
-(Splink's best: 84.4), **98.6 with active learning**, and households at **90.9 F1**:
-
-| Compared on the same data | custmatch | Alternative |
-| --- | --- | --- |
-| Synthetic two-source customer file, 20k records, 1,000 labels: clustered F1 | **97.3** | Splink's best: 84.4 |
-| Australian customers + web events, many sign-ups: precision / recall | 93.5 / **86.2** | CDP-style exact matching, tuned for precision: **95.7** / 64.3 |
-| The same, few sign-ups | 91.3 / **82.4** | **92.8** / 56.3 |
-| For contacting people, `"min_precision": 0.97`: records sent to someone else's email, many / few sign-ups | **0.05% / 0.08%** | CDP tuned for precision: 0.58% / 0.94% - while finding about 6 to 10 points more matches |
-| Couples who separate: the leaver's new records merged with the ex | **0.4%** | CDP-style, tuned: 3.8% |
-| North Carolina voters (names and places only), 200,000 people, 3 draws: clustered F1 | **95.6 (94.7-96.2)** | Splink, given the same labels: 93.9 |
-| The synthetic file copied to 1,006,700 records, one laptop: clustered F1 / seconds / peak memory | **97.99** / 71.0 / **3.64 GB** | Splink 5, large blocks skipped: 78.88 / **21.6** / 5.96 GB |
-| The synthetic file, 20,134 records: clustered F1 / seconds / peak memory | 97.38 / **5.4** / **0.35 GB** | dedupe: **97.75** / 499 / 8.5 GB |
-
-The synthetic and Australian files were generated for this project, so their errors are ones the
-tool was designed around; it needs good labels; and on clean name-only data such as the voter
-file the tools are close. The [report](https://github.com/andrewgoodchild/custmatch/blob/main/docs/report.md)
-has every experiment, its caveats and the conditions above, and the test suite checks every
-number against `results/*.json`.
+The [report](https://github.com/andrewgoodchild/custmatch/blob/main/docs/report.md) has the full
+comparison - against Splink, dedupe and a CDP's exact matching, on these files and on each tool's
+own datasets - with every caveat: the synthetic and Australian files were generated for this
+project, so their errors are ones the tool was designed around, and it needs good labels. The
+test suite checks every number against `results/*.json`.
 
 ## Quick start
 
@@ -141,10 +134,11 @@ docker compose -f server/docker-compose.yml up -d --build db api   # then see se
 ![The review queue: two records side by side, and why the model scored them 60%](docs/images/dashboard-review.png)
 
 *The review queue shows the pairs the model was least sure of, closest calls first. Both records
-here say VINCE, but one has a surname and an email, the other a birth date and a mobile, and
-they share nothing else. The chart explains the 60%: from the base rate, the rare first name
-pushes the score up, and everything that does not agree pulls it back to the threshold (the
-yellow line), where the model kept them apart. A steward answers* Same person *or* Different
+here say Jeffery, but the web sign-up has only an email and a postcode, the app record a
+surname, a birth date and a mobile, and they share nothing else. The chart explains the 53%:
+from the base rate, the agreeing first name pushes the score up, and the missing surname and
+unshared contacts pull it back below the threshold (the yellow line), where the model kept them
+apart. A steward answers* Same person *or* Different
 people*; the answer applies at once and teaches the next run.*
 
 ![The model's accuracy against the threshold, and how its scores are spread](docs/images/dashboard-model.png)
@@ -154,7 +148,7 @@ people*; the answer applies at once and teaches the next run.*
 chart moves that threshold from 0 to 1: raise it and* precision *(blue - of the records joined,
 the share that truly are one person) rises while* recall *(green - of the true matches, the share
 found) falls. The dashed line is where custmatch set it, the point where the two balance best
-(F1, white), judged on whole customers: here an estimated 92.75% precision and 94.81% recall.
+(F1, white), judged on whole customers: here an estimated 91.65% precision and 93.51% recall.
 The right chart counts the pairs at each score. A confident model puts most pairs near 0
 (clearly different) or near 1 (clearly the same); the few in the middle are the ones it sends
 to the review queue.*
@@ -213,7 +207,7 @@ to the review queue.*
 | --- | --- | --- |
 | Why two records were, or were not, matched | ✅ | `links.csv`, `custmatch explain` |
 | Matching on hashed emails, phones and IDs | ✅ | `"hash_fields"` |
-| Personal data kept out of outputs | ✅ | `"minimal_outputs"` |
+| Result files without names or contacts: record keys and evidence only | ◐ | `"minimal_outputs"`; the saved state that `custmatch add` needs still holds the records |
 | Erasure requests | ✅ | `custmatch forget` |
 
 ## Documentation

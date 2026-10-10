@@ -303,7 +303,7 @@ def test_tool_validation_claims():
     v = load("custmatch_validation.json")
     f = {k: r["all_records"]["f1"] for k, r in v.items() if isinstance(r, dict)}
     flat = " ".join(GUIDE.replace("**", "").split())
-    assert f"{f['hand_1000']:.1f} clustered F1 from 1,000 labelled pairs" in _flat((ROOT / "README.md").read_text())
+    assert f"{f['hand_1000']:.1f} clustered F1 from 1,000 labelled pairs" in _flat(README)
     assert f"{f['hand_500']:.2f} clustered F1 and 1,000 gave {f['hand_1000']:.2f}" in flat
     assert abs(f["hand_1000"] - f["hand_500"]) < 0.5, "the 500-label advice no longer holds"
     j = v["jev_2000_gated_on_300"]
@@ -542,8 +542,9 @@ def _near(text, number, *words, window=160):
 
 
 def test_readme_headlines():
-    """The README's own numbers, each with the words around it (a bare number can match anywhere)."""
-    readme = _flat((ROOT / "README.md").read_text())
+    """The headline comparison (README, now the report's "How custmatch compares"), each number with
+    the words around it (a bare number can match anywhere)."""
+    readme = _flat(README)
     v = load("custmatch_validation.json")
     assert f"{v['hand_1000']['all_records']['f1']:.1f} clustered F1 from 1,000 labelled pairs" in readme
     assert f"{v['active_1000']['all_records']['f1']:.1f} with active learning" in readme
@@ -1009,8 +1010,9 @@ def test_patterned_number_claims():
     assert s["default_before_patterned_numbers"]["scenarios"]["gold_number"]["passed_pct"] == 0
     assert all(s[v]["scenarios"]["gold_number"]["passed_pct"] == 100
                for v in ("default", "twin_guard", "active", "twin_guard_active"))
-    assert "With random labels it passed {:.0f}% of repeats here".format(
+    assert "With random labels it passed {:.0f}% of repeats in this build".format(
         s["default"]["scenarios"]["no_surname_email"]["passed_pct"]) in _flat(GUIDE)
+    assert "Active learning lifted the background F1 to {:.2f}".format(s["active"]["background_f1"]) in _flat(GUIDE)
 
 
 def test_suspect_record_claims():
@@ -1039,7 +1041,10 @@ def test_realtime_coherence_claims():
     seeds = {x["seed"] for x in r["runs"]}
     f1 = lambda c, s: next(x["realtime_f1_vs_truth"] for x in r["runs"]  # noqa: E731
                            if x["merge"] == "strong" and x["coherence"] == c and x["seed"] == s)
-    assert all(f1(0.5, s) > f1(0, s) for s in seeds), "the check no longer helps on every seed"
+    better = sum(f1(0.5, s) > f1(0, s) for s in seeds)
+    assert better >= 4 and on["realtime_f1_vs_truth"] > off["realtime_f1_vs_truth"], "the check no longer helps"
+    assert f"better on {['no', 'one', 'two', 'three', 'four', 'all'][better]} of\n   five seeds" in (DOCS / "design/service.md").read_text() \
+        or f"better on {['no', 'one', 'two', 'three', 'four', 'all'][better]} of five seeds" in design
     assert f"the batch run {on['batch_f1_vs_truth']:.2f}" in design
     assert f"gave {r['mean_always_coherence_0.5']['realtime_f1_vs_truth']:.2f}" in design
     assert f"never merging {r['mean_never_coherence_0.5']['realtime_f1_vs_truth']:.2f}" in design
@@ -1074,3 +1079,25 @@ def test_readme_headline_tiles():
     assert f"+{np.mean(list(diff.values())):.2f} F1 on average, +{diff[('au', 'random')]:.1f} on sparse records" in readme
     assert f"+{diff[('historical_50k', 'random')]:.1f} on dense genealogy records" in readme
     assert f"never more than {-min(diff.values()):.2f} behind" in readme
+
+
+def test_steward_learning_claims():
+    """docs/design/service.md and CHANGELOG.md: decisions that train the next run, from server_learning.json."""
+    r = load("server_learning.json")
+    learn, only = r["mean_f1_by_round_learn"], r["mean_f1_by_round_override_only"]
+    assert learn[-1] > only[-1] > learn[0], "decisions no longer teach the model more than overrides alone"
+    said = f"{learn[0]:.1f} -> {learn[-1]:.1f} clustered F1 over"
+    assert said in _flat((DOCS / "design/service.md").read_text()) and said in _flat((ROOT / "CHANGELOG.md").read_text())
+    assert f"against {only[-1]:.1f} when they only override their own pairs" in _flat((DOCS / "design/service.md").read_text())
+
+
+def test_readme_memory_claims():
+    """README "Where it is stronger": memory at a million and ten million records."""
+    readme = _flat((ROOT / "README.md").read_text())
+    h = load("head_to_head.json")
+    m, s = h["copies_50"]["custmatch"], h["copies_50"]["splink_m_from_labels_capped"]
+    big = load("scale_large.json")["scale_10m_tier2"]
+    per_million = big["peak_memory_gb"] / big["result"]["records"] * 1e6
+    assert f"A million records peak at {m['peak_memory_gb']:.2f} GB on a laptop (Splink: {s['peak_memory_gb']:.2f} GB)" in readme
+    assert f"at {big['peak_memory_gb']:.1f} GB, about {per_million:.1f} GB per million" in readme
+    assert f"needed {h['copies_1']['dedupe']['peak_memory_gb']:.1f} GB for 20,134 records" in readme

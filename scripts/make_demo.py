@@ -4,7 +4,10 @@ can run custmatch straight after installing it.
     custmatch run examples/demo/config.json --labels examples/demo/labels.csv --out demo_out/
 
 The records are synthetic (scripts/au_customer_data.py: names drawn from public-domain US Census
-and Social Security frequency lists, everything else generated). person_id and household_id are
+and Social Security frequency lists, everything else generated). Their emails are moved to the
+reserved .example domain (RFC 2606) - bigpond.com becomes bigpond.example - so no generated
+address can be someone's real inbox; placeholder domains (test.com, noemail.com) stay, as the
+junk they stand for. person_id and household_id are
 the truth, kept as unmapped columns so you can score the output; labels.csv holds 600 candidate
 pairs labelled from that truth, standing in for a person's labels: 300 drawn at random, then 300
 chosen by active learning, 100 at a time - the labelling the README recommends.
@@ -19,6 +22,20 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "data/au_customer"
 OUT = ROOT / "examples/demo"
 HOUSEHOLDS = 500
+PLACEHOLDER_DOMAINS = {"test.com", "none.com", "noemail.com", "a.com", "na.com", "asdf.com", "example.com"}
+
+
+def fictional(email):
+    """A provider domain on the reserved .example domain: gmail.com -> gmail.example,
+    yahoo.com.au -> yahoo.au.example. Placeholder domains are kept."""
+    if "@" not in email:
+        return email
+    user, dom = email.rsplit("@", 1)
+    if dom.lower() in PLACEHOLDER_DOMAINS:
+        return email
+    parts = dom.split(".")
+    country = [parts[-1]] if len(parts) > 2 and len(parts[-1]) == 2 else []
+    return f"{user}@{'.'.join([parts[0]] + country + ['example'])}"
 
 
 def main():
@@ -29,6 +46,7 @@ def main():
     for s in cfg["sources"]:
         d = pd.read_parquet(SRC / f"source_{s['name']}.parquet")
         d = d[d.household_id < HOUSEHOLDS]
+        d["email"] = d["email"].fillna("").map(fictional)
         d.to_csv(OUT / f"{s['name']}.csv", index=False)
         s["path"] = f"{s['name']}.csv"
     cfg["country"] = "AU"

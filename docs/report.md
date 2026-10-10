@@ -188,6 +188,20 @@ matcher where it will be used.
 
 ### How custmatch compares, and when it does not
 
+On a synthetic two-source customer file it reaches **97.3 clustered F1 from 1,000 labelled pairs**
+(Splink's best: 84.4), **98.6 with active learning**, and households at **90.9 F1**:
+
+| Compared on the same data | custmatch | Alternative |
+| --- | --- | --- |
+| Synthetic two-source customer file, 20k records, 1,000 labels: clustered F1 | **97.3** | Splink's best: 84.4 |
+| Australian customers + web events, many sign-ups: precision / recall | 93.5 / **86.2** | CDP-style exact matching, tuned for precision: **95.7** / 64.3 |
+| The same, few sign-ups | 91.3 / **82.4** | **92.8** / 56.3 |
+| For contacting people, `"min_precision": 0.97`: records sent to someone else's email, many / few sign-ups | **0.05% / 0.08%** | CDP tuned for precision: 0.58% / 0.94% - while finding about 6 to 10 points more matches |
+| Couples who separate: the leaver's new records merged with the ex | **0.4%** | CDP-style, tuned: 3.8% |
+| North Carolina voters (names and places only), 200,000 people, 3 draws: clustered F1 | **95.6 (94.7-96.2)** | Splink, given the same labels: 93.9 |
+| The synthetic file copied to 1,006,700 records, one laptop: clustered F1 / seconds / peak memory | **97.99** / 71.0 / **3.64 GB** | Splink 5, large blocks skipped: 78.88 / **21.6** / 5.96 GB |
+| The synthetic file, 20,134 records: clustered F1 / seconds / peak memory | 97.38 / **5.4** / **0.35 GB** | dedupe: **97.75** / 499 / 8.5 GB |
+
 The advantage is largest where customer-data problems exist; on clean, name-only data such as
 the voter file the two are close, and Splink there learned from labels custmatch's own model
 chose. Splink is faster once its large blocks are skipped; dedupe matches custmatch's accuracy
@@ -1053,7 +1067,7 @@ gives the share passed, mean of three label draws (`scripts/scenarios.py score`)
 | Gmail with dots and a +tag (j.smith+shop@gmail.com / jsmith@gmail.com) | same | 100% | 100% | 100% | 100% |
 | One phone in different formats (+1 206 555 1234 / (206) 555-1234); no email | same | 100% | 100% | 100% | 100% |
 | Day and month of birth swapped | same | 100% | 100% | 100% | 100% |
-| One record has only a first name and email (a web sign-up) | same | 83% | 83% | 100% | 100% |
+| One record has only a first name and email (a web sign-up) | same | 100% | 100% | 100% | 100% |
 | First initial only, with the same email | same | 100% | 100% | 100% | 100% |
 | A double-barrelled surname on one record (Garcia-Lopez / Garcia) | same | 100% | 100% | 100% | 100% |
 | Case, spaces and punctuation (O'BRIEN  JOHN / obrien john) | same | 100% | 100% | 100% | 100% |
@@ -1071,7 +1085,7 @@ gives the share passed, mean of three label draws (`scripts/scenarios.py score`)
 | Sisters at one address, both recorded by first initial only | different | 100% | 100% | 100% | 100% |
 | Nameless sign-ups, each with their own email, all typing one made-up mobile | different | 100% | 100% | 100% | 100% |
 | A bought gold mobile ((212) 222-2222): a sign-up with only a first name and it | same | 100% | 100% | 100% | 100% |
-| **Clustered F1 on the background records** | | **98.12** | **97.92** | **99.39** | **99.19** |
+| **Clustered F1 on the background records** | | **97.86** | **97.66** | **99.44** | **99.24** |
 
 - **Everything but twins passes with ordinary labels.** Name variation, moves, marriage,
   contact formats, spouses, father and son, two John Smiths, reissued phones, junk contacts,
@@ -1094,11 +1108,12 @@ gives the share passed, mean of three label draws (`scripts/scenarios.py score`)
   (81.69 to 81.62). A steward's `same` override still wins.
 - **A sign-up with only a first name and an email** is the most fragile case: a blank surname
   counts as disagreement, and few random labels cover such a record. With random labels it
-  passed 83% of repeats here (60% to 100% by draw), and every repeat with active learning. In
+  passed 100% of repeats in this build, and 60% to 100% by draw in the previous one; with active
+  learning, every repeat in both. In
   earlier runs, made while a Wikidata name list (since removed) was on, random labels missed it
   in up to 90% of repeats and active learning (`custmatch sample --active`) fixed it every time;
   the list made no measurable difference elsewhere, so read this as a fragile case either way.
-  Active learning lifted the background F1 to 99.39. An option scoring blanks as unknown made it
+  Active learning lifted the background F1 to 99.44. An option scoring blanks as unknown made it
   worse (0%) - a blank value the labels never showed is no better understood as "unknown" - and
   was removed in 0.1.0.
 - Building the file found two gaps, now fixed: accented names (Ándréw) missed their nickname

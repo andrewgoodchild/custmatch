@@ -8,7 +8,7 @@ one database (Postgres or SQLite), runs the batch on a schedule from an inbox fo
 checks and webhook alerts, matches and looks up records in real time over HTTP (24 ms median at
 a million records), and gives data stewards a dashboard: the review queue with score
 breakdowns, customers as a network of links, merge and split with previews, golden-record
-lineage and pinned values, decisions that train the next run (79.5 -> 88.8 clustered F1 over
+lineage and pinned values, decisions that train the next run (80.0 -> 88.1 clustered F1 over
 three review rounds on the demo), four-eyes approval, an audit log, and the model's accuracy and
 the data's quality - every panel explained. API keys with roles. Reviewed before release for correctness, simplicity and security: real-time work arriving during
 a batch run is reconciled by the next run, not lost; real-time customer IDs survive batch runs
@@ -74,8 +74,8 @@ match. 2.4 s at a million records; `"suspect_records": false` turns it off.
 
 The real-time matcher no longer chains people through one sparse record: a record joins a
 customer only if it matches at least half of the customer's records (up to 25 scored), not just
-its best link. Over five replay seeds real-time precision rose from 86.21 to 89.94 and F1 from
-81.51 to 82.51, better on every seed (`server/replay_test.py --all`, which now writes
+its best link. Over five replay seeds real-time precision rose from 86.60 to 89.98 and F1 from
+80.75 to 81.67, better on four of five seeds (`server/replay_test.py --all`, which now writes
 `results/server_replay.json`).
 
 Also removed, as dead code: the loop that chose among several models (one is fitted now), the

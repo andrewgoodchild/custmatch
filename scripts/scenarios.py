@@ -60,7 +60,16 @@ STREETS = ["main st", "oak ave", "maple dr", "cedar ln", "pine st", "elm st", "w
            "franklin st", "jefferson ave", "madison ave", "lincoln way", "jackson st", "walnut st", "chestnut st"]
 CITIES = [("seattle", "wa", "981"), ("portland", "or", "972"), ("austin", "tx", "787"), ("denver", "co", "802"),
           ("boston", "ma", "021"), ("chicago", "il", "606"), ("atlanta", "ga", "303"), ("phoenix", "az", "850")]
-DOMAINS = ["gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "icloud.com", "comcast.net"]
+# the reserved .example domain (RFC 2606): no generated address can be someone's real inbox
+DOMAINS = ["gmail.example", "yahoo.example", "outlook.example", "hotmail.example", "icloud.example", "comcast.example"]
+
+
+def unlikely_inbox(*parts):
+    """Six characters derived from the person, appended to the user name of a real Gmail address
+    (the Gmail scenario must be on gmail.com, where dots and +tags are ignored): a real inbox of
+    that name is vanishingly unlikely. A hash, not the random generator, so no other record moves."""
+    import hashlib
+    return hashlib.sha256("|".join(parts).encode()).hexdigest()[:6]
 
 
 class Gen:
@@ -200,8 +209,8 @@ def scenarios():
               lambda g, p, a, b: b.update(address=f"{g.address()['address']}, {g.r.choice(CITIES)[0]}",
                                           phone=g.fmt_phone(g.phone(), "billing")))
     same_pair("gmail_variants", "Gmail with dots and a +tag (j.smith+shop@gmail.com / jsmith@gmail.com)",
-              lambda g, p, a, b: (a.update(email=f"{p['first']}.{p['last'].replace(' ', '')}+shop@gmail.com"),
-                                  b.update(email=f"{p['first']}{p['last'].replace(' ', '')}@gmail.com"),
+              lambda g, p, a, b: (a.update(email=f"{p['first']}.{p['last'].replace(' ', '')}.{unlikely_inbox(a['id'])}+shop@gmail.com"),
+                                  b.update(email=f"{p['first']}{p['last'].replace(' ', '')}{unlikely_inbox(a['id'])}@gmail.com"),
                                   b.update(phone="", dob="")))
     same_pair("phone_formats", "One phone in different formats (+1 206 555 1234 / (206) 555-1234); no email",
               lambda g, p, a, b: (a.update(phone=f"+1 {p['phone'][:3]} {p['phone'][3:6]} {p['phone'][6:]}", email=""),
@@ -252,7 +261,7 @@ def scenarios():
     def spouses(g, k, pid, hh):
         a = g.person(sex="m")
         b = g.person(sex="f", last=a["last"], addr={x: a[x] for x in ("address", "city", "state", "zip")})
-        fam = f"the{a['last'].replace(' ', '')}family@gmail.com"
+        fam = f"the{a['last'].replace(' ', '')}family@gmail.example"
         ra = record(g, f"spouses{k}a", "crm", a, pid, hh, email=fam)
         rb = record(g, f"spouses{k}b", "billing", b, pid + 1, hh, email=fam, phone=g.fmt_phone(a["phone"], "billing"))
         return [ra, rb], [(ra["id"], rb["id"], "different")]
